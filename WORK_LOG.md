@@ -6,6 +6,13 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+## Entries
+
+### 2026-11-28
+
+- **PR #574**: chore(loom): resync installed Loom with config tier fixes
+- **Issue #568** (closed): create-pr.sh exits 126: config resolver passes the private defaults tier as one jq argument
+
 ### 2026-11-26
 
 - **Issue #578** (closed): Share the pair statistics loop in the MOS and PNP mismatch benches
