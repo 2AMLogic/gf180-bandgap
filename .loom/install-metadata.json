@@ -1,6 +1,6 @@
 {
-  "loom_version": "0.20.40",
-  "loom_commit": "01c4a031d5848e105c1dcd030670b17dfbf564d1",
+  "loom_version": "0.20.59",
+  "loom_commit": "5ac7fd58d7cb4a88f0f072fbf730f9153c293310",
   "install_date": "2026-07-29",
   "installed_files": [
     ".claude/agents/loom-architect.md",
@@ -672,9 +672,27 @@
     ".loom/scripts/tests/test-spawn-session-env.sh",
     ".loom/scripts/tests/test-sweep-lease-renew-fd-hygiene.sh",
     ".loom/scripts/sweep-lease-fence.sh",
-    ".loom/scripts/sweep-lease-publish.sh"
+    ".loom/scripts/sweep-lease-publish.sh",
+    ".loom/runtimes/agy.json",
+    ".loom/scripts/spawn-agy.sh",
+    ".loom/scripts/tests/test-champion-pr-merge-unblock-gates.sh",
+    ".loom/scripts/tests/test-forge-helpers-resolve-failure.sh",
+    ".loom/scripts/tests/test-loom-tools-worktree.sh",
+    ".loom/scripts/tests/test-resync-installed-user-scope.sh",
+    ".loom/scripts/tests/test-spawn-agy.sh",
+    ".agents/skills/loom-architect/SKILL.md",
+    ".agents/skills/loom-builder-worktree/SKILL.md",
+    ".loom/docs/native-runtime-usage-attribution.md",
+    ".loom/scripts/clean-stale-building-labels.sh",
+    ".loom/scripts/land-resync-commit.sh",
+    ".loom/scripts/lib/atomic-mkdir.sh",
+    ".loom/scripts/tests/test-champion-pr-merge-digest-dedup.sh",
+    ".loom/scripts/tests/test-guide-docs-pinned-paths.sh",
+    ".loom/scripts/tests/test-guide-post-stage-hook.sh",
+    ".loom/scripts/tests/test-guide-work-plan-held-issue-suffix.sh",
+    ".loom/scripts/tests/test-resolve-role-model.sh"
   ],
-  "last_resync": "2026-11-26",
+  "last_resync": "2026-11-29",
   "loom_source_remote": "https://github.com/2AMLogic/loom.git",
-  "requires_daemon": "0.20.5"
+  "requires_daemon": "0.20.58"
 }
