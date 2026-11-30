@@ -1436,6 +1436,28 @@ class SuiteIntegration(TmpCase):
             fx = self.fx(bench)
             self.assertEqual([fi.corner_id(k) for k in fi.expected_grid(fx.tb)], expected_corner_ids(bench))
 
+    def test_record_tail_is_the_shared_footer_and_the_helpers_have_one_home(self):
+        """#586: the INCOMPLETE breakdown and the links tail / Environment /
+        append-only footer are rendered by `fleet_common`, and the per-request
+        key helpers live there too -- `fleet_ingest` keeps no private copy for
+        `load_ingest` to reach into."""
+        fx = self.fx("psrr-dc")
+        fx.reports["ac"]["corners"].pop(0)
+        fx.reports["op"]["corners"][1]["status"] = "error"
+        fx.reports["op"]["environment"].pop("remote")
+        res = fx.assess()
+        self.assertEqual(res["overall"], "INCOMPLETE")
+        text = fx.record(res, dut_label="x")
+        self.assertIn("\n".join(fc.incomplete_lines(res, fi.corner_id)), text)
+        tail = fc.record_footer_lines(fx.reports, fx.plan, datetime(2026, 11, 15, 12, 0, 0), 492, None, None,
+                                      writer="sim/tools/fleet_ingest.py")
+        lines = text.split("\n")
+        adapter = lines.index("  - Request adapter: `sim/tools/mk_klt_fleet_request.py`; ingestion: `sim/tools/fleet_ingest.py`")
+        self.assertEqual(lines[adapter + 1:], tail)  # the shared footer is the record's tail, verbatim
+        self.assertIn("  - Fleet execution `op`: NOT RECORDED in the report (`environment.remote` absent)", text)
+        for private in ("_unit_key", "_expected_keys"):
+            self.assertFalse(hasattr(fi, private), private)
+
     def test_ingested_pass_is_read_by_the_suite_as_pass(self):
         for bench in ("psrr-dc", "line-regulation"):
             with self.subTest(bench=bench):
@@ -1731,6 +1753,144 @@ class SharedHelpers(unittest.TestCase):
         self.assertEqual(fc.parse_klt_corner_id("tt/novdd/125C"), ("tt", None, 125.0))
         with self.assertRaises(ValueError):
             fc.parse_klt_corner_id("tt/3.300V/27C/mc3")
+
+    # ---- per-request collection and record-tail formatting shared by the ingestors (#586)
+
+    STAMP = datetime(2026, 11, 15, 12, 0, 0)
+    REQ = {"name": "ac", "supply_v": 3.3, "measurements": ["a"], "deck_sha256": fc.sha256_bytes(b"deck"),
+           "expected_units": [["tt", None, 27.0], ["ff", None, 27.0]]}
+    TT, FF = ("ac", "tt", 3.3, 27.0), ("ac", "ff", 3.3, 27.0)
+    NO_REMOTE = "ac: report has no environment.remote: not a fleet run"
+
+    @staticmethod
+    def request_report(*corner_ids, deck="deck"):
+        def corner(cid, **kw):
+            c = {"corner_id": cid, "status": "pass", "diagnostics": [], "measurements": [{"name": "a", "value": 1.0}]}
+            c.update(kw)
+            return c
+        return {"corners": [corner(cid) for cid in corner_ids],
+                "environment": {"engine": "ngspice", "engine_version": "46", "remote": dict(REMOTE),
+                                "netlist_sha256": fc.sha256_bytes(deck.encode())},
+                "provenance": {"klt_version": "0.7.0+gtest", "pdk": {"name": "gf180mcuD", "version": "x"},
+                               "input": {"content_hash": "sha256:" + fc.sha256_bytes(deck.encode())}}}
+
+    def test_collect_request_is_the_one_per_request_contract(self):
+        req, plan = self.REQ, {"submitting_klt_version": "0.7.0+gtest"}
+        # no report: every expected unit is missing; nothing else is claimed
+        self.assertEqual(fc.collect_request(plan, req, None),
+                         ({}, [(self.TT, "no report.json for this request"), (self.FF, "no report.json for this request")],
+                          [], [], {}))
+        rep = self.request_report("tt/3.300V/27C", "ff/3.300V/27C")
+        pts, missing, failed, problems, corners = fc.collect_request(plan, req, rep)
+        self.assertEqual(sorted(pts), [("ff", 3.3, 27.0), ("tt", 3.3, 27.0)])
+        self.assertEqual((missing, failed, problems), ([], [], []))
+        self.assertEqual(sorted(corners), [("ac", ("ff", 3.3, 27.0)), ("ac", ("tt", 3.3, 27.0))])
+        self.assertIs(corners[("ac", ("tt", 3.3, 27.0))], rep["corners"][0])
+        # a `novdd` id takes the request's own supply
+        rep = self.request_report("tt/novdd/27C", "ff/3.300V/27C")
+        self.assertEqual(sorted(fc.collect_request(plan, req, rep)[0]), [("ff", 3.3, 27.0), ("tt", 3.3, 27.0)])
+        # provenance, identity and completeness problems, in that order, each names the request
+        rep = self.request_report("tt/3.300V/27C", "zz/3.300V/27C", deck="other")
+        rep["environment"].pop("remote")
+        other, deck = fc.sha256_bytes(b"other")[:12], fc.sha256_bytes(b"deck")[:12]
+        self.assertEqual(fc.collect_request(plan, req, rep)[3], [
+            self.NO_REMOTE,
+            f"ac: report was produced from a different deck: root-input sha256 {other} differs from the frozen deck's {deck}",
+            "ac: unexpected corner ('zz', 3.3, 27.0)"])
+        self.assertEqual(fc.collect_request(plan, req, rep, require_remote=False)[3], [
+            f"ac: report was produced from a different deck: root-input sha256 {other} differs from the frozen deck's {deck}",
+            "ac: unexpected corner ('zz', 3.3, 27.0)"])
+        rep = self.request_report("tt/3.300V/27C")
+        rep["environment"].pop("remote")
+        self.assertEqual(fc.collect_request(plan, req, rep)[3], [self.NO_REMOTE])
+        self.assertEqual(fc.collect_request(plan, req, rep, require_remote=False)[3], [])
+        # an absent unit, an errored unit and an unparseable id land in missing / failed / problems;
+        # every parseable corner (unexpected ones too) is returned for waveform lookup
+        rep = self.request_report("tt/3.300V/27C")
+        rep["corners"][0]["status"] = "error"
+        rep["corners"].append({"corner_id": "zz/3.300V/27C", "status": "pass", "diagnostics": [],
+                               "measurements": [{"name": "a", "value": 1.0}]})
+        rep["corners"].append({"corner_id": "garbage", "status": "pass"})
+        self.assertEqual(fc.collect_request(plan, req, rep), (
+            {}, [(self.FF, "absent from report")], [(self.TT, "status='error'")],
+            ["ac: unparseable corner id 'garbage'", "ac: unexpected corner ('zz', 3.3, 27.0)"],
+            {("ac", ("tt", 3.3, 27.0)): rep["corners"][0], ("ac", ("zz", 3.3, 27.0)): rep["corners"][1]}))
+
+    def test_execution_line_wording_is_shared_by_every_ingestor(self):
+        self.assertEqual(fc.execution_line("ac", {"environment": {"remote": REMOTE}}),
+                         "  - Fleet execution `ac`: aws-batch job `job-1`, c7a (spot), state SUCCEEDED, exit 0")
+        for rep in ({"environment": {"remote": {}}}, {}, {"environment": None}):
+            self.assertEqual(fc.execution_line("op", rep),
+                             "  - Fleet execution `op`: NOT RECORDED in the report (`environment.remote` absent)")
+        self.assertEqual(fc.execution_line("x", {"environment": {"remote": {"provider": "p", "job_id": "j"}}}),
+                         "  - Fleet execution `x`: p job `j`, None (None), state None, exit None")
+
+    def test_incomplete_lines_list_every_defect_class_in_order(self):
+        result = {"missing": [(self.TT, "absent from report")], "failed": [(self.FF, "status='error'")],
+                  "invalid": {("tt", 27.0, 3.3): "sweep unit unavailable"}, "problems": ["ac: boom"]}
+        self.assertEqual(fc.incomplete_lines(result, fi.corner_id), [
+            "  - **INCOMPLETE.**",
+            "    - missing ('ac', 'tt', 3.3, 27.0): absent from report",
+            "    - failed ('ac', 'ff', 3.3, 27.0): status='error'",
+            "    - invalid `tt_27c_3.30v`: sweep unit unavailable",
+            "    - problem: ac: boom",
+        ])
+        self.assertEqual(fc.incomplete_lines({"missing": [], "failed": [], "invalid": {}, "problems": []}, fi.corner_id),
+                         ["  - **INCOMPLETE.**"])
+
+    def test_record_footer_lines_wording_and_variants(self):
+        plan = {"submitting_klt_version": "0.7.0+gtest"}
+        reports = {"ac": self.request_report("tt/3.300V/27C"),
+                   "op": {"environment": {"engine": "ngspice", "engine_version": "46"}}}
+        dirty = dict(GIT, dirty=True)
+        footer = "Written by `sim/tools/fleet_ingest.py`. Append-only: never edit or delete this file -- a re-run or " \
+                 "correction mints a new record-id and points back here via **Supersedes** (see `sim/README.md`)."
+        self.assertEqual(fc.record_footer_lines(reports, plan, self.STAMP, 492, None, dirty, writer="sim/tools/fleet_ingest.py"), [
+            "  - Fleet execution `ac`: aws-batch job `job-1`, c7a (spot), state SUCCEEDED, exit 0",
+            "  - Fleet execution `op`: NOT RECORDED in the report (`environment.remote` absent)",
+            f"- **Timestamp / author**: {self.STAMP:%Y-%m-%dT%H:%M:%SZ}, agent-builder (issue #492)",
+            "- **Supersedes**: (none)",
+            "",
+            "## Environment",
+            "",
+            "- `ac`: submitting klt 0.7.0+gtest, worker klt 0.7.0+gtest (compatibility: match); report provenance klt "
+            "0.7.0+gtest; engine ngspice 46; PDK gf180mcuD (x)",
+            "- `op`: submitting klt None, worker klt None (compatibility: None); report provenance klt None; "
+            "engine ngspice 46; PDK None (None)",
+            "- plan submitting klt: 0.7.0+gtest",
+            "- git: `abc1234` on `test` (dirty working tree at ingest; the frozen decks, not the tree, are the evidence)",
+            "",
+            "---",
+            "",
+            footer,
+            "",
+        ])
+        # the git clause: clean tree, no `commit` key (falls back to `short`), no git at all, the load
+        # bench's singular clause (`is`, where the multi-deck benches say `are`)
+        def git_line(git, **kw):
+            return [x for x in fc.record_footer_lines({}, plan, self.STAMP, 492, None, git, writer="w", **kw) if x.startswith("- git:")]
+        self.assertEqual(git_line(GIT), ["- git: `abc1234` on `test`"])
+        self.assertEqual(git_line({"short": "abc1234", "branch": "test", "dirty": True}),
+                         ["- git: `abc1234` on `test` (dirty working tree at ingest; the frozen decks, not the tree, are the evidence)"])
+        self.assertEqual(git_line(dirty, dirty_clause="the frozen deck, not the tree, is the evidence"),
+                         ["- git: `abc1234` on `test` (dirty working tree at ingest; the frozen deck, not the tree, is the evidence)"])
+        for no_git in (None, {}):
+            self.assertEqual(git_line(no_git), [])
+        # no reports: no execution bullet, no per-report environment line; a supersedes id is stated verbatim
+        self.assertEqual(fc.record_footer_lines({}, plan, self.STAMP, 492, "20260101-000000-deadbee", GIT, writer="w"), [
+            f"- **Timestamp / author**: {self.STAMP:%Y-%m-%dT%H:%M:%SZ}, agent-builder (issue #492)",
+            "- **Supersedes**: 20260101-000000-deadbee",
+            "",
+            "## Environment",
+            "",
+            "- plan submitting klt: 0.7.0+gtest",
+            "- git: `abc1234` on `test`",
+            "",
+            "---",
+            "",
+            footer.replace("sim/tools/fleet_ingest.py", "w"),
+            "",
+        ])
 
 
 # ---------------------------------------------------------------- duplicate waveform columns (#294)

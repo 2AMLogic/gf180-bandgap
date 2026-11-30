@@ -467,3 +467,141 @@ def copy_request_artifacts(
             text = (json.dumps(reports[name], separators=(",", ":")) if compact_reports
                     else json.dumps(reports[name], indent=2))
             (cdir / f"report-{name}.json").write_text(text + "\n")
+
+
+# --------------------------------------------------------------------------
+# per-request collection and record-tail formatting shared by the ingestors (#586)
+# --------------------------------------------------------------------------
+
+
+def _expected_keys(r: dict) -> list[tuple]:
+    sup = r.get("supply_v")
+    return [(p, None if (s is None and sup is None) else round(sup if s is None else s, 4), t) for p, s, t in r["expected_units"]]
+
+
+def _unit_key(r: dict):
+    sup = r.get("supply_v")
+
+    def key_of(cid: str):
+        p, s, t = parse_klt_corner_id(cid)
+        s = sup if s is None else s
+        return (p, None if s is None else round(s, 4), t)
+
+    return key_of
+
+
+def collect_request(plan: dict, req: dict, rep: dict | None, *, require_remote: bool = True) -> tuple:
+    """Collect one planned request's report into an ingestor's result lists.
+
+    The per-request half of every deterministic-corner ingestor's ``assess``
+    (`fleet_ingest.assess_bench`, `load_ingest.assess`), so a provenance or
+    completeness change is made once. ``req`` is the plan's request entry,
+    ``rep`` its parsed ``report.json`` -- or None when none came back.
+
+    -> (points, missing, failed, problems, corners_of)
+
+    points    : :func:`collect_units`' finite measurements keyed by unit key
+                (``{}`` without a report).
+    missing   : ``[(('name', *unit key), why)]`` absent / non-finite units, or
+                every expected unit of a request without a report.
+    failed    : the same shape, units whose execution is untrusted.
+    problems  : run-level defects, each prefixed ``"<name>: "`` -- provenance,
+                then deck identity, then report-level completeness.
+    corners_of: ``{('name', unit key): corner}`` for every *parseable* corner,
+                expected or not, for the caller's waveform / log lookups.
+
+    A unit key is ``(process, supply, temp)`` with the supply taken from the
+    corner id, or from the request's ``supply_v`` for a ``novdd`` id."""
+    name = req["name"]
+    expected = _expected_keys(req)
+    key_of = _unit_key(req)
+    missing: list = []
+    failed: list = []
+    problems: list[str] = []
+    corners_of: dict[tuple, dict] = {}
+    if rep is None:
+        missing += [((name,) + k, "no report.json for this request") for k in expected]
+        return {}, missing, failed, problems, corners_of
+    problems += [f"{name}: {p}" for p in provenance_problems(rep, plan, require_remote=require_remote)]
+    problems += [f"{name}: {p}" for p in report_identity_problems(rep, req.get("deck_sha256"))]
+    pts, mi, fa, pr = collect_units(rep, expected, req["measurements"], key_of)
+    missing += [((name,) + k, why) for k, why in mi]
+    failed += [((name,) + k, why) for k, why in fa]
+    problems += [f"{name}: {x}" for x in pr]
+    for c in rep.get("corners", []):
+        try:
+            corners_of[(name, key_of(c["corner_id"]))] = c
+        except Exception:
+            pass
+    return pts, missing, failed, problems, corners_of
+
+
+def execution_line(name: str, rep: dict) -> str:
+    """The record's ``- Fleet execution`` link bullet for one request's report:
+    provider / job / instance / lifecycle / state / exit as klt recorded them
+    under ``environment.remote``, or NOT RECORDED when it did not."""
+    remote = (rep.get("environment") or {}).get("remote") or {}
+    if remote:
+        return (f"  - Fleet execution `{name}`: {remote.get('provider')} job `{remote.get('job_id')}`, "
+                f"{remote.get('instance_type')} ({remote.get('lifecycle')}), state {remote.get('state')}, "
+                f"exit {remote.get('exit_code')}")
+    return f"  - Fleet execution `{name}`: NOT RECORDED in the report (`environment.remote` absent)"
+
+
+def incomplete_lines(result: dict, corner_id_fn) -> list[str]:
+    """The record's INCOMPLETE breakdown: every missing unit, failed unit,
+    invalid corner and run-level problem, in that order -- nothing that kept
+    a run from completing is dropped from its record. ``corner_id_fn`` renders
+    a grid key (``fleet_ingest.corner_id``) for the invalid list."""
+    L = ["  - **INCOMPLETE.**"]
+    for k, why in result["missing"]:
+        L.append(f"    - missing {k}: {why}")
+    for k, why in result["failed"]:
+        L.append(f"    - failed {k}: {why}")
+    for k, why in result["invalid"].items():
+        L.append(f"    - invalid `{corner_id_fn(k)}`: {why}")
+    for p in result["problems"]:
+        L.append(f"    - problem: {p}")
+    return L
+
+
+def record_footer_lines(reports: dict, plan: dict, stamp: datetime, issue, supersedes, git, *, writer: str,
+                        dirty_clause: str = "the frozen decks, not the tree, are the evidence") -> list[str]:
+    """The record's tail, from the ``Fleet execution`` bullets to the end: the
+    per-request fleet links (:func:`execution_line`), timestamp / author,
+    supersedes, the ``## Environment`` block (per-report klt / engine / PDK,
+    the plan's submitting klt, the git state) and the append-only footer.
+
+    ``writer`` is the ingestor's repo path the footer names. ``dirty_clause``
+    completes the dirty-git parenthetical -- what the record says the
+    evidence is in place of the tree: the default, or the singular
+    ``"the frozen deck, not the tree, is the evidence"`` on a bench that
+    freezes one deck."""
+    L: list[str] = []
+    add = L.append
+    for name, rep in reports.items():
+        add(execution_line(name, rep))
+    add(f"- **Timestamp / author**: {stamp:%Y-%m-%dT%H:%M:%SZ}, agent-builder (issue #{issue})")
+    add(f"- **Supersedes**: {supersedes or '(none)'}")
+    add("")
+    add("## Environment")
+    add("")
+    for name, rep in reports.items():
+        remote = (rep.get("environment") or {}).get("remote") or {}
+        prov = rep.get("provenance") or {}
+        env = rep.get("environment") or {}
+        add(f"- `{name}`: submitting klt {remote.get('client_klt_version')}, worker klt {remote.get('runner_klt_version')} "
+            f"(compatibility: {remote.get('runner_compatibility')}); report provenance klt {prov.get('klt_version')}; "
+            f"engine {env.get('engine')} {env.get('engine_version')}; PDK {(prov.get('pdk') or {}).get('name')} "
+            f"({(prov.get('pdk') or {}).get('version')})")
+    add(f"- plan submitting klt: {plan.get('submitting_klt_version')}")
+    if git:
+        add(f"- git: `{git.get('commit', git.get('short'))}` on `{git.get('branch')}`"
+            f"{(' (dirty working tree at ingest; ' + dirty_clause + ')') if git.get('dirty') else ''}")
+    add("")
+    add("---")
+    add("")
+    add(f"Written by `{writer}`. Append-only: never edit or delete this file -- a re-run or "
+        "correction mints a new record-id and points back here via **Supersedes** (see `sim/README.md`).")
+    add("")
+    return L

@@ -313,17 +313,9 @@ def build_evidence_record(run, plan, result, reports, record, stamp, dut_label, 
             "  - Fleet request adapter: `sim/tools/mk_klt_mc_request.py`; ingestion: `sim/tools/mc_fleet_ingest.py`",
             f"  - Plan, requests and reports: `sim/mc-untrimmed/corners/{record}/` "
             "(`plan.json`, `request-<name>.json`, `report-<name>.json`, `deck-<name>.spice`)",
-        ] + [_execution_line(n, rep) for n, rep in reports.items()],
+        ] + [fc.execution_line(n, rep) for n, rep in reports.items()],
         pdk_line=_pdk_line(reports),
     )
-
-
-def _execution_line(name: str, rep: dict) -> str:
-    r = (rep.get("environment") or {}).get("remote") or {}
-    if not r:
-        return f"  - Fleet execution `{name}`: NOT RECORDED in the report (`environment.remote` absent)"
-    return (f"  - Fleet execution `{name}`: {r.get('provider')} job `{r.get('job_id')}`, {r.get('instance_type')} "
-            f"({r.get('lifecycle')}), state {r.get('state')}, exit {r.get('exit_code')}")
 
 
 class _PdkStub:
