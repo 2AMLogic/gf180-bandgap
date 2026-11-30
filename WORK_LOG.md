@@ -8,6 +8,12 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ## Entries
 
+### 2026-11-30
+
+- **PR #585**: chore(loom): resync installed Loom to v0.20.59
+- **PR #588**: refactor: share request collection and record tails in fleet_common
+- **Issue #586** (closed): Share per-request report collection and record footer formatting in fleet_common
+
 ### 2026-11-28
 
 - **PR #574**: chore(loom): resync installed Loom with config tier fixes
