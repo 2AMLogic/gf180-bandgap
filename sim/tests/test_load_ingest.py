@@ -17,6 +17,7 @@ import math
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -588,6 +589,30 @@ class Evidence(TmpCase):
             rec = li.write_evidence(Path(td) / "sim" / BENCH, self.tmp, fx.tb, fx.plan, res, fx.reports,
                                     issue=269, git=GIT, repo=Path(td))
             self.assertIn("**Netlist provenance**: extracted.", rec.read_text())
+
+    def test_record_tail_is_the_shared_footer_with_the_singular_deck_clause(self):
+        """#586: the links tail / Environment / append-only footer come from
+        `fc.record_footer_lines` (this bench freezes one deck, so its dirty-git
+        clause says `the frozen deck ... is the evidence`), and the per-request
+        collection no longer reaches into `fleet_ingest`'s private helpers."""
+        fx = self.fx()
+        fx.reports["sweep"]["corners"].pop(5)
+        fx.reports["sweep"]["environment"].pop("remote")
+        res = fx.assess()
+        self.assertEqual(res["overall"], "INCOMPLETE")
+        dirty = dict(GIT, dirty=True)
+        stamp = datetime(2026, 11, 15, 12, 0, 0)
+        text = li.build_record("20261115-120000-gtest", stamp, fx.tb, fx.plan, res, fx.reports, 269, None, None, dirty)
+        self.assertIn("\n".join(fc.incomplete_lines(res, fi.corner_id)), text)
+        tail = fc.record_footer_lines(fx.reports, fx.plan, stamp, 269, None, dirty, writer="sim/tools/load_ingest.py",
+                                      dirty_clause="the frozen deck, not the tree, is the evidence")
+        lines = text.split("\n")
+        decision = lines.index("  - Decision context: `spec/tbd-row-evidence.md` Row 3 (A7) and Row 1 (A4)")
+        self.assertEqual(lines[decision + 1:], tail)  # the shared footer is the record's tail, verbatim
+        self.assertIn("- git: `abc1234` on `test` (dirty working tree at ingest; the frozen deck, not the tree, is the evidence)", text)
+        self.assertNotIn("frozen decks", text)
+        for private in ("_unit_key", "_expected_keys"):
+            self.assertFalse(hasattr(fi, private), private)
 
     def test_incomplete_run_is_recorded_as_incomplete_with_invalid_logs(self):
         with tempfile.TemporaryDirectory() as td:

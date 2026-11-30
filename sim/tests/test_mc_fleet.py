@@ -19,6 +19,7 @@ import sys
 import tempfile
 import unittest
 import zlib
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -616,6 +617,22 @@ class Evidence(unittest.TestCase):
         self.assertIn("mean +/- 3 sigma", text)
         self.assertIn("Overall (mismatch-MC leg): PASS", text)
         self.assertNotIn("Provisional-amp caveat", text)
+
+    def test_fleet_execution_lines_are_the_shared_helper(self):
+        """#586: the links tail's `Fleet execution` bullets are `fc.execution_line`,
+        the one formatter every ingestor uses; the MC ingestor keeps no copy."""
+        fx = self.fx
+        res = fx.assess()
+        self.assertEqual(res["overall"], "PASS")
+        reports = copy.deepcopy(fx.reports)
+        reports["mm_ctrl_m40c"]["environment"].pop("remote")  # renders as NOT RECORDED
+        text = mi.build_evidence_record(RUN, fx.plan, res, reports, "20261115-120000-gtest", datetime(2026, 11, 15, 12, 0, 0),
+                                        "sim/dut/bandgap_top.spice", DUT, 238, None)
+        self.assertEqual([ln for ln in text.split("\n") if "Fleet execution" in ln],
+                         [fc.execution_line(name, rep) for name, rep in reports.items()])
+        self.assertIn("  - Fleet execution `mm_ctrl_m40c`: NOT RECORDED in the report (`environment.remote` absent)", text)
+        self.assertIn("  - Fleet execution `mm_all_125c`: aws-batch job `job-1`, c7a (spot), state SUCCEEDED, exit 0", text)
+        self.assertFalse(hasattr(mi, "_execution_line"))
 
     def test_record_passes_the_evidence_linter(self):
         with tempfile.TemporaryDirectory() as tmp:

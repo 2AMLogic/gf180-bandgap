@@ -255,21 +255,11 @@ def assess(tb: dict, plan: dict, reports: dict, work: Path, *, dut_sha: str | No
     pts: dict = {}
     corners_of: dict = {}
     if req is not None:
-        rep = reports.get(REQUEST)
-        if rep is None:
-            missing += [((REQUEST,) + k, "no report.json for this request") for k in fi._expected_keys(req)]
-        else:
-            problems += [f"{REQUEST}: {p}" for p in fc.provenance_problems(rep, plan, require_remote=require_remote)]
-            problems += [f"{REQUEST}: {p}" for p in fc.report_identity_problems(rep, req.get("deck_sha256"))]
-            pts, mi, fa, pr = fc.collect_units(rep, fi._expected_keys(req), req["measurements"], fi._unit_key(req))
-            missing += [((REQUEST,) + k, why) for k, why in mi]
-            failed += [((REQUEST,) + k, why) for k, why in fa]
-            problems += [f"{REQUEST}: {x}" for x in pr]
-            for c in rep.get("corners", []):
-                try:
-                    corners_of[(REQUEST, fi._unit_key(req)(c["corner_id"]))] = c
-                except Exception:
-                    pass
+        pts, mi, fa, pr, found = fc.collect_request(plan, req, reports.get(REQUEST), require_remote=require_remote)
+        missing += mi
+        failed += fa
+        problems += pr
+        corners_of.update(found)
 
     rows: dict = {}
     invalid: dict = {}
@@ -377,15 +367,7 @@ def build_record(record: str, stamp: datetime, tb: dict, plan: dict, result: dic
     add("  - **No threshold is applied to any of these numbers.** They are not compared with the accuracy "
         "window or any load budget; that comparison is the operator's, in the A7/A4 decision records.")
     if overall == INCOMPLETE:
-        add("  - **INCOMPLETE.**")
-        for k, why in result["missing"]:
-            add(f"    - missing {k}: {why}")
-        for k, why in result["failed"]:
-            add(f"    - failed {k}: {why}")
-        for k, why in result["invalid"].items():
-            add(f"    - invalid `{fi.corner_id(k)}`: {why}")
-        for p in result["problems"]:
-            add(f"    - problem: {p}")
+        L += fc.incomplete_lines(result, fi.corner_id)
     if note:
         add(f"  - {note}")
     add("")
@@ -416,37 +398,8 @@ def build_record(record: str, stamp: datetime, tb: dict, plan: dict, result: dic
         f"`report-{REQUEST}.json`, `<corner-id>.series.json.gz`)")
     add("  - Request adapter: `sim/tools/mk_klt_fleet_request.py`; ingestion: `sim/tools/load_ingest.py`")
     add("  - Decision context: `spec/tbd-row-evidence.md` Row 3 (A7) and Row 1 (A4)")
-    for name, rep in reports.items():
-        remote = (rep.get("environment") or {}).get("remote") or {}
-        if remote:
-            add(f"  - Fleet execution `{name}`: {remote.get('provider')} job `{remote.get('job_id')}`, "
-                f"{remote.get('instance_type')} ({remote.get('lifecycle')}), state {remote.get('state')}, "
-                f"exit {remote.get('exit_code')}")
-        else:
-            add(f"  - Fleet execution `{name}`: NOT RECORDED in the report (`environment.remote` absent)")
-    add(f"- **Timestamp / author**: {stamp:%Y-%m-%dT%H:%M:%SZ}, agent-builder (issue #{issue})")
-    add(f"- **Supersedes**: {supersedes or '(none)'}")
-    add("")
-    add("## Environment")
-    add("")
-    for name, rep in reports.items():
-        remote = (rep.get("environment") or {}).get("remote") or {}
-        prov = rep.get("provenance") or {}
-        env = rep.get("environment") or {}
-        add(f"- `{name}`: submitting klt {remote.get('client_klt_version')}, worker klt {remote.get('runner_klt_version')} "
-            f"(compatibility: {remote.get('runner_compatibility')}); report provenance klt {prov.get('klt_version')}; "
-            f"engine {env.get('engine')} {env.get('engine_version')}; PDK {(prov.get('pdk') or {}).get('name')} "
-            f"({(prov.get('pdk') or {}).get('version')})")
-    add(f"- plan submitting klt: {plan.get('submitting_klt_version')}")
-    if git:
-        add(f"- git: `{git.get('commit', git.get('short'))}` on `{git.get('branch')}`"
-            f"{' (dirty working tree at ingest; the frozen deck, not the tree, is the evidence)' if git.get('dirty') else ''}")
-    add("")
-    add("---")
-    add("")
-    add("Written by `sim/tools/load_ingest.py`. Append-only: never edit or delete this file -- a re-run or "
-        "correction mints a new record-id and points back here via **Supersedes** (see `sim/README.md`).")
-    add("")
+    L += fc.record_footer_lines(reports, plan, stamp, issue, supersedes, git, writer="sim/tools/load_ingest.py",
+                                dirty_clause="the frozen deck, not the tree, is the evidence")
     return "\n".join(L)
 
 

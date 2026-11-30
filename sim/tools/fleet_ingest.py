@@ -625,22 +625,6 @@ def plan_problems(bench: str, tb: dict, plan: dict) -> list[str]:
     return probs
 
 
-def _unit_key(r: dict):
-    sup = r.get("supply_v")
-
-    def key_of(cid: str):
-        p, s, t = fc.parse_klt_corner_id(cid)
-        s = sup if s is None else s
-        return (p, None if s is None else round(s, 4), t)
-
-    return key_of
-
-
-def _expected_keys(r: dict) -> list[tuple]:
-    sup = r.get("supply_v")
-    return [(p, None if (s is None and sup is None) else round(sup if s is None else s, 4), t) for p, s, t in r["expected_units"]]
-
-
 def assess_bench(bench: str, tb: dict, plan: dict, reports: dict, work: Path, *, dut_sha: str | None = None,
                  decks: dict | None = None, manifest_sha: str | None = None, tb_sha: str | None = None,
                  require_remote: bool = True, requests: dict | None = None) -> dict:
@@ -667,24 +651,14 @@ def assess_bench(bench: str, tb: dict, plan: dict, reports: dict, work: Path, *,
     corners_of: dict[tuple, dict] = {}
     for r in plan.get("requests", []):
         rep = reports.get(r["name"])
-        if rep is None:
-            for k in _expected_keys(r):
-                missing.append(((r["name"],) + k, "no report.json for this request"))
-            pts[r["name"]] = {}
-            continue
-        problems += [f"{r['name']}: {p}" for p in fc.provenance_problems(rep, plan, require_remote=require_remote)]
-        problems += [f"{r['name']}: {p}" for p in fc.report_identity_problems(rep, r.get("deck_sha256"))]
-        required = r["measurements"]
-        p, mi, fa, pr = fc.collect_units(rep, _expected_keys(r), required, _unit_key(r))
+        p, mi, fa, pr, found = fc.collect_request(plan, r, rep, require_remote=require_remote)
         pts[r["name"]] = p
-        missing += [((r["name"],) + k, why) for k, why in mi]
-        failed += [((r["name"],) + k, why) for k, why in fa]
-        problems += [f"{r['name']}: {x}" for x in pr]
-        for c in rep.get("corners", []):
-            try:
-                corners_of[(r["name"], _unit_key(r)(c["corner_id"]))] = c
-            except Exception:
-                pass
+        missing += mi
+        failed += fa
+        problems += pr
+        corners_of.update(found)
+        if rep is None:
+            continue
         for k in list(p):
             c = corners_of.get((r["name"], k))
             if r["role"] in ("ac", "sweep", "tran"):
@@ -986,15 +960,7 @@ def build_record(record: str, stamp: datetime, bench: str, tb: dict, plan: dict,
             else:
                 add(f"  - Grid spread of `{name}` over valid corners: {fc.fmt_num(got, 4)} % (floor {lim:g} %).")
     if overall == "INCOMPLETE":
-        add("  - **INCOMPLETE.**")
-        for k, why in result["missing"]:
-            add(f"    - missing {k}: {why}")
-        for k, why in result["failed"]:
-            add(f"    - failed {k}: {why}")
-        for k, why in result["invalid"].items():
-            add(f"    - invalid `{corner_id(k)}`: {why}")
-        for p in result["problems"]:
-            add(f"    - problem: {p}")
+        L += fc.incomplete_lines(result, corner_id)
     if note:
         add(f"  - {note}")
     add("")
@@ -1032,36 +998,7 @@ def build_record(record: str, stamp: datetime, bench: str, tb: dict, plan: dict,
     add(f"  - Testbench: `sim/{bench}/testbench/{tb['netlist']}`, `sim/{bench}/testbench/tb.json`")
     add(f"  - Raw logs: `sim/{bench}/corners/{record}/` (also `plan.json`, `request-<name>.json`, `report-<name>.json`, `deck-<name>.spice`, `series-<corner>.json.gz`)")
     add("  - Request adapter: `sim/tools/mk_klt_fleet_request.py`; ingestion: `sim/tools/fleet_ingest.py`")
-    for name, rep in reports.items():
-        remote = (rep.get("environment") or {}).get("remote") or {}
-        if remote:
-            add(f"  - Fleet execution `{name}`: {remote.get('provider')} job `{remote.get('job_id')}`, "
-                f"{remote.get('instance_type')} ({remote.get('lifecycle')}), state {remote.get('state')}, exit {remote.get('exit_code')}")
-        else:
-            add(f"  - Fleet execution `{name}`: NOT RECORDED in the report (`environment.remote` absent)")
-    add(f"- **Timestamp / author**: {stamp:%Y-%m-%dT%H:%M:%SZ}, agent-builder (issue #{issue})")
-    add(f"- **Supersedes**: {supersedes or '(none)'}")
-    add("")
-    add("## Environment")
-    add("")
-    for name, rep in reports.items():
-        remote = (rep.get("environment") or {}).get("remote") or {}
-        prov = rep.get("provenance") or {}
-        env = rep.get("environment") or {}
-        add(f"- `{name}`: submitting klt {remote.get('client_klt_version')}, worker klt {remote.get('runner_klt_version')} "
-            f"(compatibility: {remote.get('runner_compatibility')}); report provenance klt {prov.get('klt_version')}; "
-            f"engine {env.get('engine')} {env.get('engine_version')}; PDK {(prov.get('pdk') or {}).get('name')} "
-            f"({(prov.get('pdk') or {}).get('version')})")
-    add(f"- plan submitting klt: {plan.get('submitting_klt_version')}")
-    if git:
-        add(f"- git: `{git.get('commit', git.get('short'))}` on `{git.get('branch')}`"
-            f"{' (dirty working tree at ingest; the frozen decks, not the tree, are the evidence)' if git.get('dirty') else ''}")
-    add("")
-    add("---")
-    add("")
-    add("Written by `sim/tools/fleet_ingest.py`. Append-only: never edit or delete this file -- a re-run or "
-        "correction mints a new record-id and points back here via **Supersedes** (see `sim/README.md`).")
-    add("")
+    L += fc.record_footer_lines(reports, plan, stamp, issue, supersedes, git, writer="sim/tools/fleet_ingest.py")
     return "\n".join(L)
 
 
