@@ -13,6 +13,7 @@ Chronological record of recently merged pull requests and closed issues, maintai
 - **PR #585**: chore(loom): resync installed Loom to v0.20.59
 - **PR #588**: refactor: share request collection and record tails in fleet_common
 - **Issue #586** (closed): Share per-request report collection and record footer formatting in fleet_common
+- **Issue #589** (closed): Guide docs tick emits a WORK_PLAN receipt that fails the #15220 gate (wrong hash span + trailing prose)
 
 ### 2026-11-28
 
