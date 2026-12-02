@@ -129,11 +129,11 @@ sys.path.insert(0, str(SIM))
 sys.path.insert(0, str(HERE))
 
 import fleet_common as fc  # noqa: E402
+import mk_klt_request  # noqa: E402
 from harness import corners as hc  # noqa: E402
 from harness.testbench import dut_provenance_class  # noqa: E402
 
 GENERATOR = "sim/tools/mk_klt_fleet_request.py"
-SUPPLY_SOURCE = "vsup"
 PLAN_SCHEMA = "gf180-bandgap/fleet-plan/1"
 #: The canonical schematic DUT (``--dut``'s default). Canonical plans for
 #: psrr-dc / line-regulation / iq / startup carry no ``provenance_class`` key
@@ -168,9 +168,6 @@ GRID_TOL = 1e-6
 #: `ac dec 20 0.1 10meg` grid; here the frequency is explicit and the grid is
 #: checked from the returned waveform.)
 PSRR_SPOTS = {"1hz": 1.0, "10hz": 10.0, "100hz": 100.0, "1khz": 1e3, "10khz": 1e4, "100khz": 1e5, "1mhz": 1e6}
-
-#: The pinned fleet model arguments, as in mk_klt_request.py.
-MODELS = {"pdk": "gf180mcuD", "lib": "libs.tech/ngspice/sm141064.ngspice"}
 
 
 def classify_bench(tb: dict, netlist_text: str) -> tuple[bool, str]:
@@ -222,23 +219,6 @@ def supply_tag(v: float) -> str:
     return f"{v:.3f}".replace(".", "p")
 
 
-def head_lines(tb: dict, vdd: float, extra_params: dict | None = None) -> list[str]:
-    lines = [
-        f".param vdd_nom={tb['nominal_supply_v']!r}",
-        f".param vdd_val={vdd!r}",
-        ".param temp_c=27.0",
-    ]
-    for k, v in (extra_params or {}).items():
-        lines.append(f".param {k}={v}")
-    # gf180mcu BSIM4 bins are per finger; see mk_klt_request.py for why.
-    lines.append(".options wnflag=1")
-    return lines
-
-
-def process_axis(tb: dict) -> list[dict]:
-    return [{"name": c.name, "sections": list(c.sections)} for c in hc.resolve_corners(tb["corners"])]
-
-
 def expected_units(tb: dict, supplies: list[float | None]) -> list[list]:
     """[[process, supply|None, temp], ...] -- harness grid order."""
     names = [c.name for c in hc.resolve_corners(tb["corners"])]
@@ -254,9 +234,7 @@ def iq_units(tb: dict, supplies: list[float]) -> list[list]:
     """[[process, supply, 27.0], ...]: klt units of the iq request. The bench's
     three temperatures are read inside each unit (:func:`iq_temp_points`), so the
     unit's own corner ``.temp`` is the fixed one `mk_klt_request.build_request` sets."""
-    from mk_klt_request import build_request
-
-    t_fixed = float(build_request("iq", tb)["corners"]["temperature_c"][0])
+    t_fixed = float(mk_klt_request.build_request("iq", tb)["corners"]["temperature_c"][0])
     return [[c.name, v, t_fixed] for c in hc.resolve_corners(tb["corners"]) for v in supplies]
 
 
@@ -276,8 +254,6 @@ def load_sweep_spec(tb: dict) -> dict:
     too few points either side of zero for the step-refinement slope check,
     or a tb.json check on anything but measurement sanity (this bench carries
     no spec threshold)."""
-    from fleet_ingest import _spice_number
-
     ls = tb.get("load_sweep")
     if not isinstance(ls, dict):
         raise ValueError("tb.json has no load_sweep definition")
@@ -290,7 +266,7 @@ def load_sweep_spec(tb: dict) -> dict:
         raise ValueError(f"dc card {card!r} is not `<source> <lo> <hi> <step>`")
     if card[0].lower() != ls["source"].lower():
         raise ValueError(f"dc card sweeps {card[0]!r}, load_sweep.source is {ls['source']!r}")
-    c_lo, c_hi, c_step = (_spice_number(x) for x in card[1:])
+    c_lo, c_hi, c_step = (fc.spice_number(x) for x in card[1:])
     for name, a, b in (("lo", c_lo, lo), ("hi", c_hi, hi), ("step", c_step, step)):
         if abs(a - b) > GRID_TOL * step:
             raise ValueError(f"dc card {name} {a:g} A differs from load_sweep {b:g} A")
@@ -359,12 +335,10 @@ _RAW_RE = re.compile(
 
 def _noise_card(card: str) -> dict:
     """``noise v(out) src dec N f0 f1`` -> its parts and the exact point count."""
-    from fleet_ingest import _spice_number
-
     tok = card.split()
     if len(tok) != 7 or tok[0].lower() != "noise" or tok[3].lower() != "dec":
         raise ValueError(f"noise card {card!r} is not `noise <out> <src> dec <n> <f0> <f1>`")
-    per_dec, f0, f1 = int(tok[4]), _spice_number(tok[5]), _spice_number(tok[6])
+    per_dec, f0, f1 = int(tok[4]), fc.spice_number(tok[5]), fc.spice_number(tok[6])
     if not (per_dec > 0 and 0 < f0 < f1):
         raise ValueError(f"noise card {card!r}: needs a positive points/decade and 0 < f0 < f1")
     span = per_dec * math.log10(f1 / f0)
@@ -478,13 +452,13 @@ def _noise_request(tb: dict, analysis: dict, measurements: list[dict], supply_v,
 
 
 def _req_common(tb: dict, analysis: dict, measurements, supply_v, *, timeout_s: int) -> dict:
-    corners = {"process": process_axis(tb), "temperature_c": list(tb["temperatures_c"])}
+    corners = {"process": fc.process_axis(tb), "temperature_c": list(tb["temperatures_c"])}
     if supply_v is not None:
-        corners["supply_v"] = {SUPPLY_SOURCE: supply_v}
+        corners["supply_v"] = {fc.SUPPLY_SOURCE: supply_v}
     return {
         "netlist": "body.spice",
         "engine": "ngspice",
-        "models": dict(MODELS),
+        "models": dict(fc.MODELS),
         "corners": corners,
         "analysis": analysis,
         "measurements": [{"name": n, "spice": card, "unit": u} for n, card, u in measurements],
@@ -538,10 +512,8 @@ def build_plan(bench: str, tb: dict, *, design_include: Path, dut: Path, tb_netl
         parts = (("design.ngspice (PDK)", design_include), ("DUT", dut), ("testbench", tb_netlist))
 
     def deck(name: str, vdd: float, extra=None) -> str:
-        from mk_klt_request import inline_parts
-
-        body = inline_parts(f"{bench}/{name}", parts, GENERATOR)
-        return "\n".join([body[0]] + head_lines(tb, vdd, extra) + body[1:] + [""])
+        body = mk_klt_request.inline_parts(f"{bench}/{name}", parts, GENERATOR)
+        return "\n".join([body[0]] + fc.head_lines(tb, vdd, extra) + body[1:] + [""])
 
     if generic:
         analysis = split_analysis(tb["analyses"][0])
@@ -562,17 +534,15 @@ def build_plan(bench: str, tb: dict, *, design_include: Path, dut: Path, tb_netl
         requests.append(_entry("ac", "ac", None, req, text, expected_units(tb, vdds), [m[0] for m in meas]))
         # operating-point companion
         step = (vdds[-1] - vdds[0]) / (len(vdds) - 1) if len(vdds) > 1 else 1.0
-        dc_args = f"{SUPPLY_SOURCE} {vdds[0]:g} {vdds[-1]:g} {step:g}"
+        dc_args = f"{fc.SUPPLY_SOURCE} {vdds[0]:g} {vdds[-1]:g} {step:g}"
         opmeas = []  # values come from the returned waveform: ngspice's `.meas ... AT=` fails at a sweep's end points
         otext = deck("op", nominal)
         oreq = _req_common(tb, {"kind": "dc", "args": dc_args}, opmeas, None, timeout_s=300)
         files["op/body.spice"], files["op/request.json"] = otext, json.dumps(oreq, indent=2) + "\n"
         requests.append(_entry("op", "op", None, oreq, otext, expected_units(tb, [None]), [], supplies=vdds))
     elif bench == "iq":
-        from mk_klt_request import build_body, build_request
-
-        text = build_body("iq", tb, dut, design_include)
-        req = build_request("iq", tb)
+        text = mk_klt_request.build_body("iq", tb, dut, design_include)
+        req = mk_klt_request.build_request("iq", tb)
         units = iq_units(tb, vdds)
         files["temp/body.spice"], files["temp/request.json"] = text, json.dumps(req, indent=2) + "\n"
         requests.append(_entry("temp", "iq_sweep", None, req, text, units, [m["name"] for m in req["measurements"]],
@@ -667,21 +637,15 @@ def main() -> int:
                          "(to plan for a request already submitted by another client build)")
     a = ap.parse_args()
 
-    from mk_klt_request import hc_pdk
-
     tb = json.loads((SIM / a.bench / "testbench" / "tb.json").read_text())
     dut = (REPO / a.dut).resolve()
     plan, files = build_plan(
         a.bench, tb,
-        design_include=hc_pdk().design_include, dut=dut,
+        design_include=mk_klt_request.hc_pdk().design_include, dut=dut,
         tb_netlist=SIM / a.bench / "testbench" / tb["netlist"],
         dut_rel=str(dut.relative_to(REPO)), submitting_klt_version=a.klt_version or fc.klt_version(),
     )
-    out = Path(a.outdir).resolve()
-    for rel, text in files.items():
-        p = out / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text)
+    out = fc.write_plan_files(a.outdir, files)
     print(f"wrote {out}/plan.json ({len(plan['requests'])} request(s)); NOT dispatched.")
     if a.bench in CHARACTERIZATION_BENCHES:
         print(f"  characterization only -- ingest with: python3 sim/tools/load_ingest.py {out} --dut {plan['dut']['path']}")

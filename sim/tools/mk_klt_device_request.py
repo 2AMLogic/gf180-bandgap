@@ -22,6 +22,8 @@ SIM = HERE.parent
 REPO = SIM.parent
 sys.path.insert(0, str(SIM))
 
+from tools import fleet_common as fc  # noqa: E402
+
 BENCH_DIR = SIM / "device-pnp-array" / "testbench"
 BENCH = "tb_pnp_array.spice"
 
@@ -68,7 +70,7 @@ def build_request(sections=BJT_SECTIONS, temps_c=TEMPS_C) -> dict:
     return {
         "netlist": "body.spice",
         "engine": "ngspice",
-        "models": {"pdk": "gf180mcuD", "lib": "libs.tech/ngspice/sm141064.ngspice"},
+        "models": dict(fc.MODELS),
         "corners": {
             "process": [{"name": s, "sections": [s]} for s in sections],
             "temperature_c": temps_c,

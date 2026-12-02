@@ -63,6 +63,8 @@ sys.path.insert(0, str(SIM))
 sys.path.insert(0, str(HERE))
 
 import fleet_common as fc  # noqa: E402
+import mk_klt_fleet_request as mkfr  # noqa: E402
+import mk_klt_request as mkr  # noqa: E402
 from harness import corners as hc  # noqa: E402
 from harness.testbench import dut_provenance_class  # noqa: E402
 
@@ -156,13 +158,6 @@ def _read_waveform_artifact(path: Path) -> tuple[dict, dict[str, list]]:
     return doc, wave_columns(doc)
 
 
-def read_waveform(path: Path) -> dict[str, list[float]]:
-    """{variable name: [values]} from klt's waveform JSON (``variables`` +
-    row-major ``points``). Callers reject non-finite values in the columns they use."""
-    _, columns = _read_waveform_artifact(path)
-    return columns
-
-
 def _waveform_artifact_for(
     c: dict | None, work: Path
 ) -> tuple[dict | None, dict | None]:
@@ -246,7 +241,7 @@ def derive_psrr(ac_vals: dict, wave: dict | None, op_vals: dict | None, supply_i
         try:
             freq = column(wave, "frequency")
             args = next(c for c in tb["analyses"] if c.startswith("ac ")).split()
-            per_dec, f0, f1 = int(args[2]), float(args[3].replace("meg", "e6")), float(args[4].replace("meg", "e6"))
+            per_dec, f0, f1 = int(args[2]), fc.spice_number(args[3]), fc.spice_number(args[4])
             want = round(per_dec * math.log10(f1 / f0)) + 1
             if len(freq) != want:
                 errs.append(f"ac grid has {len(freq)} points, the bench's `ac` card implies {want}")
@@ -398,17 +393,7 @@ def derive_startup(wave: dict | None, supply: float, tb: dict):
 
 def _tran_stop(tb: dict) -> float:
     args = next(c for c in tb["analyses"] if c.startswith("tran ")).split()
-    return _spice_number(args[2])
-
-
-_SUFFIX = {"f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "meg": 1e6, "g": 1e9}
-
-
-def _spice_number(tok: str) -> float:
-    mt = re.fullmatch(r"([-+0-9.eE]+?)(meg|[fpnumkg])?", tok.lower())
-    if not mt:
-        raise ValueError(f"unparseable SPICE number {tok!r}")
-    return float(mt.group(1)) * _SUFFIX.get(mt.group(2), 1.0)
+    return fc.spice_number(args[2])
 
 
 # --------------------------------------------------------------------------
@@ -579,39 +564,33 @@ def plan_problems(bench: str, tb: dict, plan: dict) -> list[str]:
         want = "schematic" if plan.get("embedded_core") else dut_provenance_class(str(pdut.get("path", "")))
         if pdut["provenance_class"] != want:
             probs.append("plan DUT provenance class does not match its path")
-    from mk_klt_fleet_request import expected_units, iq_temp_points, iq_units
-
     vdds = hc.supply_points(tb["nominal_supply_v"], tb.get("supply_tolerance", 0.0))
     if plan.get("supplies_v") != vdds:
         probs.append("plan supply points differ from tb.json / corners.py")
     if bench == NOISE_BENCH:
-        from mk_klt_fleet_request import noise_spec
-
         try:
-            nspec = noise_spec(tb)
+            nspec = mkfr.noise_spec(tb)
         except ValueError as exc:
             return probs + [f"tb.json leaves the fleet noise contract: {exc}"]
         if plan.get("noise") != json.loads(json.dumps(nspec)):
             probs.append("plan noise contract (requests / measures / conversions) differs from tb.json's")
-        want = {name: expected_units(tb, vdds) for name in nspec["requests"]}
+        want = {name: mkfr.expected_units(tb, vdds) for name in nspec["requests"]}
     elif bench == "iq":
-        want = {"temp": iq_units(tb, vdds)}
-        from mk_klt_request import build_request
-
-        ref = build_request("iq", tb)
+        want = {"temp": mkfr.iq_units(tb, vdds)}
+        ref = mkr.build_request("iq", tb)
         for r in plan.get("requests", []):
             if r.get("analysis") != ref["analysis"]:
                 probs.append(f"request {r.get('name')!r}: analysis {r.get('analysis')!r} is not the bench's {ref['analysis']!r}")
-            if r.get("temp_points") != iq_temp_points(tb):
+            if r.get("temp_points") != mkfr.iq_temp_points(tb):
                 probs.append(f"request {r.get('name')!r}: plan temperature points differ from tb.json's")
             if sorted(r.get("measurements", [])) != sorted(m["name"] for m in ref["measurements"]):
                 probs.append(f"request {r.get('name')!r}: plan measurements differ from the bench's request")
     else:
         want = {
-            "psrr-dc": {"ac": expected_units(tb, vdds), "op": expected_units(tb, [None])},
-            "line-regulation": {"sweep": expected_units(tb, vdds)},
-            "output-load-sensitivity": {"sweep": expected_units(tb, vdds)},  # characterization: sim/tools/load_ingest.py
-            "startup": {r["name"]: expected_units(tb, [None]) for r in plan.get("requests", [])},
+            "psrr-dc": {"ac": mkfr.expected_units(tb, vdds), "op": mkfr.expected_units(tb, [None])},
+            "line-regulation": {"sweep": mkfr.expected_units(tb, vdds)},
+            "output-load-sensitivity": {"sweep": mkfr.expected_units(tb, vdds)},  # characterization: sim/tools/load_ingest.py
+            "startup": {r["name"]: mkfr.expected_units(tb, [None]) for r in plan.get("requests", [])},
         }[bench]
     got = {r["name"]: r["expected_units"] for r in plan.get("requests", [])}
     if set(got) != set(want):
