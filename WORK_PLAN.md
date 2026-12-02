@@ -3,12 +3,13 @@
 This roadmap is generated from the current GitHub label state by the Loom Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T00:40:37Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T05:50:33Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#591**: chore(loom): resync installed Loom to v0.20.65 *(held: champion merge-risk hold)*
+- **#594**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
+- **#595**: Bump Repo Skills 0.26.1 -> 0.27.3 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -40,7 +41,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-_None._
+- **#597**: Share fleet request-builder helpers in fleet_common and drop dead read_waveform
 
 ## PRs Awaiting Review
 
@@ -52,7 +53,8 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#591**: chore(loom): resync installed Loom to v0.20.65 *(held: champion merge-risk hold)*
+- **#594**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
+- **#595**: Bump Repo Skills 0.26.1 -> 0.27.3 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -79,14 +81,14 @@ Issues carrying `loom:curated`.
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 2 |
 | Very important | 0 |
 | Important | 3 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 0 |
-| Held, no other bucket | 10 |
+| In Progress (`loom:building`) | 1 |
+| Held, no other bucket | 11 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 1 |
+| Approved PRs awaiting merge | 2 |
 | Curated | 5 |
 | Architect / Hermit proposals | 2 |
 | Active epics | 3 |
