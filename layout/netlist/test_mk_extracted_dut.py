@@ -318,8 +318,12 @@ class AeParsingTests(unittest.TestCase):
         models = [l.split()[4] for l in lines if l.startswith("XQ")]
         self.assertEqual(models, ["pnp_05p00x05p00", "pnp_10p00x10p00"])
 
-    def test_bjt_ae_default_when_unreported(self):
-        self.assertEqual(mk._bjt_ae_um2(make_extract(), "$nope"), 25.0)
+    def test_emit_rejects_pnp_missing_ae(self):
+        ex = make_extract()
+        ex["_ae_cache"] = self.parse(
+            "Q\\$4 c b e bjt AE=25P\nQ\\$5 c b e bjt PE=20U\n")
+        with self.assertRaisesRegex(SystemExit, r"\$5\b.*\bAE\b"):
+            mk.emit(ex, make_lvs())
 
 
 class MainTests(unittest.TestCase):

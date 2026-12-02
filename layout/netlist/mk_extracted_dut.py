@@ -346,7 +346,10 @@ def emit(
 
 def _bjt_ae_um2(extract: dict, name: str) -> float:
     """The extractor reports AE on the SPICE card, not in the JSON params."""
-    return extract.setdefault("_ae_cache", {}).get(name, 25.0)
+    ae = extract.get("_ae_cache", {}).get(name)
+    if ae is None:
+        raise SystemExit(f"extracted PNP {name} is missing its measured emitter area (AE)")
+    return ae
 
 
 def parse_ae(spice_path: Path) -> dict[str, float]:
