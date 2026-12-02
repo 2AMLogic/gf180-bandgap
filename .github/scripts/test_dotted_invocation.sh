@@ -91,7 +91,9 @@ layout/common/klayout_builder.py
 # imports klayout.db inside try/except and skips cleanly on a bare runner.
 # The 25th is #548's layout.common.test_klt_runner, registered with the same
 # own-directory insert pattern when the shared klt runner landed.
-EXPECTED_SITES=25
+# The 26th and 27th are #600's sim.tools.mk_klt_device_request and
+# sim.tools.mk_klt_request, given the same insert so fleet_common loads once.
+EXPECTED_SITES=27
 SITES='
 base    unittest layout.bandgap_top.test_plan            layout/bandgap_top/test_plan.py
 base    unittest layout.bandgap_top.test_routing_budget  layout/bandgap_top/test_routing_budget.py
@@ -111,8 +113,10 @@ base    help     sim.run_suite                           sim/run_suite.py
 base    help     sim.tools.fleet_ingest                  sim/tools/fleet_ingest.py
 base    help     sim.tools.load_ingest                   sim/tools/load_ingest.py
 base    help     sim.tools.mc_fleet_ingest               sim/tools/mc_fleet_ingest.py
+base    help     sim.tools.mk_klt_device_request         sim/tools/mk_klt_device_request.py
 base    help     sim.tools.mk_klt_fleet_request          sim/tools/mk_klt_fleet_request.py
 base    help     sim.tools.mk_klt_mc_request             sim/tools/mk_klt_mc_request.py
+base    help     sim.tools.mk_klt_request                sim/tools/mk_klt_request.py
 base    help     sim.tools.tc_ingest                     sim/tools/tc_ingest.py
 klayout help     layout.bandgap_top.area_report          layout/bandgap_top/area_report.py
 klayout help     layout.bandgap_top.generate             layout/bandgap_top/generate.py

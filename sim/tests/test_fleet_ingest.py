@@ -2025,6 +2025,16 @@ class SharedHelpers(unittest.TestCase):
         self.assertIs(fi.mkfr, mk)
         self.assertIs(fi.mkr, mkr)
 
+    def test_fleet_common_is_loaded_once_under_one_name(self):
+        import load_ingest
+        import mc_fleet_ingest
+
+        callers = (fi, load_ingest, mc_fleet_ingest, mk, mc, mkr, dev, ti)
+        self.assertEqual([k for k in sys.modules if k == "fleet_common" or k.endswith(".fleet_common")],
+                         ["fleet_common"])
+        for mod in callers:
+            self.assertIs(mod.fc, fc, mod.__name__)
+
     def test_dead_read_waveform_wrapper_stays_removed(self):
         # #570 routed read_waveform_for through _read_waveform_artifact; the
         # public wrapper had no caller left (#597).
