@@ -21,8 +21,11 @@ HERE = Path(__file__).resolve().parent
 SIM = HERE.parent
 REPO = SIM.parent
 sys.path.insert(0, str(SIM))
+# Load-bearing: sys.path[0] is this file's dir only under `python3 file.py`.
+# Under the documented `python3 -m <dotted.module>` form it is the CWD. #479
+sys.path.insert(0, str(HERE))
 
-from tools import fleet_common as fc  # noqa: E402
+import fleet_common as fc  # noqa: E402
 
 BENCH_DIR = SIM / "device-pnp-array" / "testbench"
 BENCH = "tb_pnp_array.spice"
