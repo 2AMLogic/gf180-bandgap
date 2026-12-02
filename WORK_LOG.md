@@ -10,6 +10,9 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ### 2026-12-02
 
+- **PR #603**: fix: import fleet_common under one module name in the klt request tools
+- **PR #595**: Bump Repo Skills 0.26.1 -> 0.27.3
+- **Issue #600** (closed): fleet_common is loaded twice (fleet_common + tools.fleet_common) in one process
 - **PR #599**: refactor: share klt request-builder boilerplate in fleet_common
 - **Issue #597** (closed): Share fleet request-builder helpers in fleet_common and drop dead read_waveform
 
