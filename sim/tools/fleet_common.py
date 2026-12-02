@@ -14,6 +14,12 @@ apply one completeness rule instead of three copies:
 Stdlib only: no PDK, ngspice, fleet or network. The functions are pure apart
 from the artifact copiers and :func:`klt_version`, the one local `klt
 --version` probe that fills a plan's ``submitting_klt_version``.
+
+Also the one home of the `klt sim` request *boilerplate* every ``mk_klt_*``
+adapter emits (issue #597): the pinned model arguments, the supply source klt
+alters, the deck header, the process axis, the SPICE number literal parser and
+the plan-file writer -- so a change to any of them is made once, and no
+request adapter imports an ingestor's private helper.
 """
 
 from __future__ import annotations
@@ -30,6 +36,75 @@ from pathlib import Path
 #: ``runner_compatibility`` values `klt sim --backend batch` can report
 #: (klayout_tools/sim_batch.py `_read_runner_identity`).
 COMPAT_OK = "match"
+
+
+# --------------------------------------------------------------------------
+# request-builder boilerplate shared by every `mk_klt_*` adapter (issue #597)
+# --------------------------------------------------------------------------
+
+#: The pinned fleet model arguments (a request's ``models``): the gf180mcu 3.3 V
+#: flavor's model library.
+MODELS = {"pdk": "gf180mcuD", "lib": "libs.tech/ngspice/sm141064.ngspice"}
+#: klt `alter`s this *device* per supply point: it is the bench's
+#: `vsup vdd 0 dc {vdd_val}` source (an `alter vdd_val=` on the .param name
+#: matches no device and errors).
+SUPPLY_SOURCE = "vsup"
+
+#: SPICE scale suffixes, as ngspice reads them (case-insensitive; ``mil`` and
+#: ``t`` are not among them).
+_SUFFIX = {"f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "meg": 1e6, "g": 1e9}
+
+
+def spice_number(tok: str) -> float:
+    """A SPICE number literal with its optional scale suffix: ``'10meg'`` -> 1e7,
+    ``'100k'`` -> 1e5, ``'2.97'`` -> 2.97. Raises ValueError on anything else,
+    so a token with a suffix SPICE does not have is refused, never read as a
+    bare mantissa."""
+    mt = re.fullmatch(r"([-+0-9.eE]+?)(meg|[fpnumkg])?", tok.lower())
+    if not mt:
+        raise ValueError(f"unparseable SPICE number {tok!r}")
+    return float(mt.group(1)) * _SUFFIX.get(mt.group(2), 1.0)
+
+
+def head_lines(tb: dict, vdd: float, extra_params: dict | None = None) -> list[str]:
+    """The header every fleet deck opens with: the bench's nominal supply, this
+    request's ``vdd_val`` (the rail `supply_v` alters, or the nominal), the
+    fixed corner temperature, any extra ``.param``s, then ``.options wnflag=1``.
+
+    gf180mcu's BSIM4 bins are per finger. ngspice only divides the instance W
+    by nf for bin selection when wnflag=1 (inpgmod.c); the default
+    (hspice/spectre-off) bins on the total W and fails "could not find a valid
+    modelname" for W=300u nf=12 on ngspice 42..47. Set explicitly so the fleet
+    (ngspice 46) agrees with a workstation whose ~/.spiceinit may already set it."""
+    lines = [
+        f".param vdd_nom={tb['nominal_supply_v']!r}",
+        f".param vdd_val={vdd!r}",
+        ".param temp_c=27.0",
+    ]
+    for k, v in (extra_params or {}).items():
+        lines.append(f".param {k}={v}")
+    lines.append(".options wnflag=1")
+    return lines
+
+
+def process_axis(tb: dict) -> list[dict]:
+    """A request's ``corners.process``: the manifest's corner list as klt takes
+    it, each corner with its model ``.lib`` sections."""
+    from harness import corners as hc
+
+    return [{"name": c.name, "sections": list(c.sections)} for c in hc.resolve_corners(tb["corners"])]
+
+
+def write_plan_files(outdir: Path, files: dict[str, str]) -> Path:
+    """Write a builder's ``files`` (relative path -> text, the second half of its
+    ``(plan, files)``) under ``outdir`, creating the tree; :func:`load_work`'s
+    writer counterpart. Returns the resolved ``outdir``."""
+    out = Path(outdir).resolve()
+    for rel, text in files.items():
+        p = out / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+    return out
 
 
 def sha256_bytes(blob: bytes) -> str:

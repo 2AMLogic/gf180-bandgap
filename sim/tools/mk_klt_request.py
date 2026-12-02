@@ -30,6 +30,7 @@ REPO = SIM.parent
 sys.path.insert(0, str(SIM))
 
 from harness import corners as hc  # noqa: E402
+from tools import fleet_common as fc  # noqa: E402
 
 # bench -> (klt analysis, [(name, .meas card, unit)]).
 # `.meas` cards, not `measurements[].expr`: the batch fleet's pinned klt image
@@ -61,9 +62,6 @@ BENCH = {
 }
 
 
-# klt `alter`s this *device* per supply point: it is the bench's `vsup vdd 0 dc {vdd_val}`
-# source (an `alter vdd_val=` on the .param name matches no device and errors).
-SUPPLY_SOURCE = "vsup"
 CURVE_STEP_C = 5  # sampled Vref(T) points for retuning (output-voltage-tc only)
 
 
@@ -102,37 +100,25 @@ def hc_pdk():
 
 
 def build_body(bench: str, tb: dict, dut: Path, design_inc: Path) -> str:
-    """The self-contained fleet deck (``body.spice``) for ``bench``."""
-    head = [
-        f".param vdd_nom={tb['nominal_supply_v']!r}",
-        f".param vdd_val={tb['nominal_supply_v']!r}",
-        ".param temp_c=27.0",
-        # gf180mcu's BSIM4 bins are per finger. ngspice only divides the
-        # instance W by nf for bin selection when wnflag=1 (inpgmod.c); the
-        # default (hspice/spectre-off) bins on the total W and fails
-        # "could not find a valid modelname" for W=300u nf=12 on ngspice
-        # 42..47. Set explicitly so the fleet (ngspice 46) agrees with a
-        # workstation whose ~/.spiceinit may already set it.
-        ".options wnflag=1",
-    ]
+    """The self-contained fleet deck (``body.spice``) for ``bench``: the inlined
+    PDK / DUT / testbench around :func:`fleet_common.head_lines`."""
     deck = inline_netlist(dut, SIM / bench / "testbench" / tb["netlist"], design_inc, bench)
-    return "\n".join([deck[0]] + head + deck[1:] + [""])
+    return "\n".join([deck[0]] + fc.head_lines(tb, tb["nominal_supply_v"]) + deck[1:] + [""])
 
 
 def build_request(bench: str, tb: dict, curve: bool = False) -> dict:
     """The `klt sim` request for ``bench`` (corner list and supplies from tb.json / corners.py)."""
-    corners = hc.resolve_corners(tb["corners"])
-    process = [{"name": c.name, "sections": list(c.sections)} for c in corners]
+    process = fc.process_axis(tb)
     vdds = hc.supply_points(tb["nominal_supply_v"], tb.get("supply_tolerance", 0.0))
     analysis, meas = BENCH[bench]
     meas = list(meas) + (curve_meas() if curve and bench == "output-voltage-tc" else [])
     req = {
         "netlist": "body.spice",
         "engine": "ngspice",
-        "models": {"pdk": "gf180mcuD", "lib": "libs.tech/ngspice/sm141064.ngspice"},
+        "models": dict(fc.MODELS),
         "corners": {
             "process": process,
-            "supply_v": {SUPPLY_SOURCE: vdds},
+            "supply_v": {fc.SUPPLY_SOURCE: vdds},
             "temperature_c": [27],
         },
         "analysis": analysis,
@@ -159,7 +145,7 @@ def main() -> int:
     dut = (REPO / a.dut).resolve()
     (out / "body.spice").write_text(build_body(a.bench, tb, dut, hc_pdk().design_include))
     req = build_request(a.bench, tb, curve=a.curve)
-    corners, vdds = req["corners"]["process"], req["corners"]["supply_v"][SUPPLY_SOURCE]
+    corners, vdds = req["corners"]["process"], req["corners"]["supply_v"][fc.SUPPLY_SOURCE]
     (out / "request.json").write_text(json.dumps(req, indent=2) + "\n")
     print(f"wrote {out}/request.json ({len(corners)} corners x {len(vdds)} supply)")
     return 0

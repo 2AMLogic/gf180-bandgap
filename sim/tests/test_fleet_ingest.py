@@ -9,6 +9,7 @@ and every klt report / waveform is synthesized.
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import copy
 import io
@@ -28,7 +29,10 @@ sys.path.insert(0, str(SIM / "tools"))
 
 import fleet_common as fc  # noqa: E402
 import fleet_ingest as fi  # noqa: E402
+import mk_klt_device_request as dev  # noqa: E402
 import mk_klt_fleet_request as mk  # noqa: E402
+import mk_klt_mc_request as mc  # noqa: E402
+import mk_klt_request as mkr  # noqa: E402
 import tc_ingest as ti  # noqa: E402
 from harness import evidence_lint  # noqa: E402
 from harness import report as hreport  # noqa: E402
@@ -528,6 +532,26 @@ class Psrr(TmpCase):
         self.assertEqual(len(res["invalid"]), 81)
         for why in res["invalid"].values():
             self.assertIn("non-finite values in waveform column 'frequency'", str(why))
+
+    def test_ac_card_scale_suffixes_are_parsed_like_tran_and_noise(self):
+        # The ac card's f0 / f1 go through fc.spice_number, the parser _tran_stop
+        # and the noise card already used: every SPICE scale suffix, not `meg`
+        # alone (#597).
+        def run(card, n):
+            tb = dict(fi.load_tb("psrr-dc"))
+            tb["analyses"] = [card] + [c for c in tb["analyses"] if not c.startswith("ac ")]
+            f = [10 ** (i / 20) for i in range(n)]
+            return fi.derive_psrr({f"vdb_{tag}": -80.0 for tag in fi.PSRR_TAGS}, {"frequency": f, "v(vref)": [1e-4] * n},
+                                  {"vref_op_s0": 1.2}, 0, tb)
+        for card in ("ac dec 20 1 100k", "ac dec 20 1 100000", "ac dec 20 1 0.1meg"):
+            with self.subTest(card=card):
+                m, errs = run(card, 101)  # 5 decades x 20 points + 1
+                self.assertEqual(errs, [])
+                self.assertEqual((m["f_dc_hz"], m["f_band_edge_hz"]), (1.0, 1000.0))
+        # the parsed f1 drives the point-count check
+        self.assertEqual(run("ac dec 20 1 100k", 100)[1], ["ac grid has 100 points, the bench's `ac` card implies 101"])
+        # a suffix SPICE does not have is refused, never read as a bare mantissa
+        self.assertEqual(run("ac dec 20 1 100mil", 101)[1], ["ac waveform unusable: unparseable SPICE number '100mil'"])
 
 
 # ---------------------------------------------------------------- line regulation
@@ -1892,6 +1916,124 @@ class SharedHelpers(unittest.TestCase):
             "",
         ])
 
+    # ---- request-builder boilerplate shared by the mk_klt_* adapters (#597)
+
+    def test_spice_number_reads_every_scale_suffix_and_refuses_the_rest(self):
+        sn = fc.spice_number
+        for tok, want in (("1", 1.0), ("2.97", 2.97), ("-40", -40.0), ("1meg", 1e6), ("10MEG", 1e7), ("100k", 1e5),
+                          ("1K", 1e3), ("100u", 1e-4), ("5p", 5e-12), ("3n", 3e-9), ("2f", 2e-15), ("1m", 1e-3),
+                          ("1g", 1e9), ("0.1meg", 1e5), ("+2.5", 2.5), (".5", 0.5), ("5.", 5.0)):
+            with self.subTest(tok=tok):
+                self.assertAlmostEqual(sn(tok), want, delta=abs(want) * 1e-12)  # mantissa x suffix, a float product
+        # the mantissa is read, never the suffix alone, and a suffix SPICE does not
+        # have (mil, t) or any non-number is refused by the parser
+        for tok in ("meg", "k", "1mil", "1t", "abc", "", "1 1", "1kk", "nan", "inf", "1_0"):
+            with self.subTest(tok=tok):
+                with self.assertRaisesRegex(ValueError, "unparseable SPICE number"):
+                    sn(tok)
+        # a token of number characters that is not a number is still a ValueError (from float)
+        for tok in ("1.2.3", "--1", "1-", "1e"):
+            with self.subTest(tok=tok):
+                with self.assertRaises(ValueError):
+                    sn(tok)
+        # the noise card and the load sweep read the same parser
+        self.assertEqual(mk._noise_card("noise v(out) vsrc dec 10 1 1meg")["n_points"], 61)  # 6 decades x 10 + 1
+        with self.assertRaisesRegex(ValueError, "unparseable SPICE number"):
+            mk._noise_card("noise v(out) vsrc dec 10 1 1000mil")
+
+    def test_head_lines_is_the_one_deck_header(self):
+        tb = fi.load_tb("iq")
+        head = [f".param vdd_nom={tb['nominal_supply_v']!r}", f".param vdd_val={tb['nominal_supply_v']!r}",
+                ".param temp_c=27.0", ".options wnflag=1"]
+        self.assertEqual(fc.head_lines(tb, tb["nominal_supply_v"]), head)
+        # build_body splices exactly this header in after the deck's title line
+        self.assertEqual(mkr.build_body("iq", tb, DUT, DUT).split("\n")[1:5], head)
+        # a per-request vdd and extra .params sit between temp_c and .options
+        self.assertEqual(fc.head_lines(tb, 2.97, {"a": 1, "b": "x"}),
+                         [head[0], ".param vdd_val=2.97", head[2], ".param a=1", ".param b=x", head[3]])
+
+    def test_process_axis_is_the_corner_axis_every_request_emits(self):
+        for bench in mk.SUPPORTED:
+            tb = fi.load_tb(bench)
+            self.assertEqual(fc.process_axis(tb), mkr.build_request("iq", tb)["corners"]["process"], bench)
+
+    def test_write_plan_files_is_load_work_s_writer_counterpart(self):
+        files = {"plan.json": json.dumps({"requests": [{"name": "ac"}, {"name": "vdd_2p970"}]}) + "\n",
+                 "ac/body.spice": "* deck\n", "ac/request.json": "{}\n", "vdd_2p970/body.spice": "* x\n"}
+        with tempfile.TemporaryDirectory() as d:
+            out = fc.write_plan_files(Path(d) / "work" / "nested", files)  # the tree is created
+            self.assertEqual(out, (Path(d) / "work" / "nested").resolve())
+            self.assertEqual({str(p.relative_to(out)): p.read_text() for p in out.rglob("*.*") if p.is_file()}, files)
+            plan, reports, decks, requests = fc.load_work(out)
+            self.assertEqual((plan, reports, decks, requests),
+                             ({"requests": [{"name": "ac"}, {"name": "vdd_2p970"}]}, {}, {"ac": "* deck\n", "vdd_2p970": "* x\n"},
+                              {"ac": "{}\n"}))
+
+    def test_pinned_models_and_supply_source_have_one_copy(self):
+        self.assertEqual(fc.MODELS, {"pdk": "gf180mcuD", "lib": "libs.tech/ngspice/sm141064.ngspice"})
+        self.assertEqual(fc.SUPPLY_SOURCE, "vsup")
+        # the literal lives in fleet_common alone: no adapter re-types it
+        tools = Path(fc.__file__).parent
+        for needle in ("sm141064.ngspice", '"gf180mcuD"'):
+            self.assertEqual([p.name for p in tools.glob("mk_klt_*.py") if needle in p.read_text()], [], needle)
+            self.assertIn(needle, (tools / "fleet_common.py").read_text())
+        for mod in (mk, mkr, mc, dev):
+            self.assertFalse(hasattr(mod, "MODELS") or hasattr(mod, "SUPPLY_SOURCE"), mod.__name__)
+        # every adapter's request carries the pinned models, keyed by the one supply source
+        tb = fi.load_tb("iq")
+        vdds = fi.hc.supply_points(tb["nominal_supply_v"], tb.get("supply_tolerance", 0.0))
+        req = mkr.build_request("iq", tb)
+        self.assertEqual((req["models"], req["corners"]["supply_v"]), (fc.MODELS, {fc.SUPPLY_SOURCE: vdds}))
+        run = mc.load_run_module()
+        req = mc.build_request(run, temp_c=27.0, n=300, seed=1)
+        self.assertEqual((req["models"], req["corners"]["supply_v"]), (fc.MODELS, {fc.SUPPLY_SOURCE: [run.SUPPLY_V]}))
+        self.assertEqual(dev.build_request()["models"], fc.MODELS)
+        with tempfile.TemporaryDirectory() as d:
+            inc = Path(d) / "design.ngspice"
+            inc.write_text("* stub\n")
+            psrr = fi.load_tb("psrr-dc")
+            _, files = mk.build_plan("psrr-dc", psrr, design_include=inc, dut=DUT,
+                                     tb_netlist=SIM / "psrr-dc" / "testbench" / psrr["netlist"],
+                                     dut_rel="x", submitting_klt_version="0.7.0")
+            ac = json.loads(files["ac/request.json"])
+            self.assertEqual((ac["models"], ac["corners"]["supply_v"]), (fc.MODELS, {fc.SUPPLY_SOURCE: vdds}))
+
+    def test_request_adapters_import_each_other_at_module_level_not_lazily(self):
+        # The mk_klt_fleet_request <-> fleet_ingest import cycle is gone: the
+        # adapter imports mk_klt_request once at the top and nothing from the
+        # ingestor; the ingestor's plan check imports the adapters at the top.
+        def imports(path, only=None):
+            tree = ast.parse(Path(path).read_text())
+            if only is None:
+                return [ast.unparse(n) for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
+            fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == only)
+            return [ast.unparse(n) for n in ast.walk(fn) if isinstance(n, (ast.Import, ast.ImportFrom))]
+
+        def all_function_local(path):
+            tree = ast.parse(Path(path).read_text())
+            return [ast.unparse(n) for f in ast.walk(tree) if isinstance(f, ast.FunctionDef)
+                    for n in ast.walk(f) if isinstance(n, (ast.Import, ast.ImportFrom))]
+
+        top = imports(mk.__file__)
+        self.assertIn("import mk_klt_request", top)
+        self.assertFalse([s for s in top if "fleet_ingest" in s], top)
+        self.assertEqual(all_function_local(mk.__file__), [])
+        self.assertEqual(imports(fi.__file__, "plan_problems"), [])
+        self.assertIn("import mk_klt_fleet_request as mkfr", imports(fi.__file__))
+        self.assertIn("import mk_klt_request as mkr", imports(fi.__file__))
+        self.assertIs(mk.mk_klt_request, mkr)
+        self.assertIs(fi.mkfr, mk)
+        self.assertIs(fi.mkr, mkr)
+
+    def test_dead_read_waveform_wrapper_stays_removed(self):
+        # #570 routed read_waveform_for through _read_waveform_artifact; the
+        # public wrapper had no caller left (#597).
+        self.assertFalse(hasattr(fi, "read_waveform"))
+        with tempfile.TemporaryDirectory() as d:
+            write_wave(Path(d) / "w.json", {"x": [0, 1], "v(vref)": [1.2, 1.3]})
+            self.assertEqual(fi.read_waveform_for({"artifacts": {"waveform": "w.json"}}, Path(d)),
+                             {"x": [0, 1], "v(vref)": [1.2, 1.3]})
+
 
 # ---------------------------------------------------------------- duplicate waveform columns (#294)
 
@@ -1912,7 +2054,7 @@ class DuplicateWaveformColumns(TmpCase):
             path = self.tmp / "w.json"
             path.write_text(json.dumps(raw_doc(names, rows)))
             with self.assertRaisesRegex(ValueError, "duplicate waveform column"):
-                fi.read_waveform(path)
+                fi._read_waveform_artifact(path)
 
     def test_unique_columns_unchanged(self):
         doc = raw_doc(["x", "v(vref)"], [[0, 1.2], [1, 1.3]])
@@ -1998,8 +2140,6 @@ class DuplicateWaveformColumns(TmpCase):
 
 class IqRequests(TmpCase):
     def test_request_is_the_one_mk_klt_request_emits(self):
-        import mk_klt_request as mkr
-
         f = self.fx("iq")
         self.assertEqual(json.loads((self.tmp / "temp" / "request.json").read_text()), mkr.build_request("iq", f.tb))
         self.assertEqual((self.tmp / "temp" / "body.spice").read_text(),
