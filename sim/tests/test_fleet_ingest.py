@@ -733,119 +733,143 @@ def ingest_from_disk(f: Fixture) -> tuple[dict, dict]:
 class Fails(TmpCase):
     BENCHES = mk.BENCHES
 
-    def each(self):
-        for bench in self.BENCHES:
-            with self.subTest(bench=bench):
-                self.setUp()
-                yield self.fx(bench)
-
     def first_request(self, f):
         return f.plan["requests"][0]["name"]
 
     def test_missing_corner(self):
-        for f in self.each():
-            n = self.first_request(f)
-            f.reports[n]["corners"].pop(3)
-            res = f.assess()
-            self.assertEqual(res["overall"], "INCOMPLETE")
-            self.assertTrue(res["missing"])
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                n = self.first_request(f)
+                f.reports[n]["corners"].pop(3)
+                res = f.assess()
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertTrue(res["missing"])
 
     def test_backend_error(self):
-        for f in self.each():
-            n = self.first_request(f)
-            c = f.corner(n, 2)
-            c["status"], c["measurements"] = "error", []
-            c["diagnostics"] = [{"code": "batch_job_failed", "message": "boom"}]
-            res = f.assess()
-            self.assertEqual(res["overall"], "INCOMPLETE")
-            self.assertTrue(any("boom" in why for _, why in res["failed"]))
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                n = self.first_request(f)
+                c = f.corner(n, 2)
+                c["status"], c["measurements"] = "error", []
+                c["diagnostics"] = [{"code": "batch_job_failed", "message": "boom"}]
+                res = f.assess()
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertTrue(any("boom" in why for _, why in res["failed"]))
 
     def test_missing_status_is_failed_closed(self):
-        for f in self.each():
-            c = f.corner(self.first_request(f), 2)
-            del c["status"]
-            res = f.assess()
-            self.assertEqual(res["overall"], "INCOMPLETE")
-            self.assertTrue(any("unknown corner status" in why for _, why in res["failed"]))
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                c = f.corner(self.first_request(f), 2)
+                del c["status"]
+                res = f.assess()
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertTrue(any("unknown corner status" in why for _, why in res["failed"]))
 
     def test_unknown_or_untrusted_status_is_failed_closed(self):
         for st in ("weird", "pass_partial", "inconclusive", None, 1):
-            for f in self.each():
-                f.corner(self.first_request(f), 2)["status"] = st
-                res = f.assess()
-                self.assertEqual(res["overall"], "INCOMPLETE", st)
-                self.assertEqual(len(res["failed"]), 1, st)
+            for bench in self.BENCHES:
+                with self.subTest(bench=bench):
+                    self.setUp()
+                    f = self.fx(bench)
+                    f.corner(self.first_request(f), 2)["status"] = st
+                    res = f.assess()
+                    self.assertEqual(res["overall"], "INCOMPLETE", st)
+                    self.assertEqual(len(res["failed"]), 1, st)
 
     def test_complete_values_with_error_diagnostic_is_not_pass(self):
         for sev in ("error", "ERROR", "fatal", None):
-            for f in self.each():
-                c = f.corner(self.first_request(f), 2)
-                d = {"code": "simulation_failed", "message": "kaboom"}
-                if sev is not None:
-                    d["severity"] = sev  # None: severity absent, treated as error
-                c["diagnostics"] = [d]
-                res = f.assess()
-                self.assertEqual(res["overall"], "INCOMPLETE", sev)
-                self.assertTrue(any("kaboom" in why for _, why in res["failed"]), sev)
+            for bench in self.BENCHES:
+                with self.subTest(bench=bench):
+                    self.setUp()
+                    f = self.fx(bench)
+                    c = f.corner(self.first_request(f), 2)
+                    d = {"code": "simulation_failed", "message": "kaboom"}
+                    if sev is not None:
+                        d["severity"] = sev  # None: severity absent, treated as error
+                    c["diagnostics"] = [d]
+                    res = f.assess()
+                    self.assertEqual(res["overall"], "INCOMPLETE", sev)
+                    self.assertTrue(any("kaboom" in why for _, why in res["failed"]), sev)
 
     def test_warning_only_diagnostic_is_retained_not_fatal(self):
-        for f in self.each():
-            before = f.assess()["overall"]
-            f.corner(self.first_request(f), 2)["diagnostics"] = [
-                {"severity": "warning", "code": "recovered_stepping", "message": "gmin stepping"}]
-            res = f.assess()
-            self.assertEqual(res["failed"], [])
-            self.assertEqual(res["overall"], before)
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                before = f.assess()["overall"]
+                f.corner(self.first_request(f), 2)["diagnostics"] = [
+                    {"severity": "warning", "code": "recovered_stepping", "message": "gmin stepping"}]
+                res = f.assess()
+                self.assertEqual(res["failed"], [])
+                self.assertEqual(res["overall"], before)
 
     def test_legitimate_fail_status_is_graded_not_missing(self):
-        for f in self.each():
-            before = f.assess()["overall"]
-            f.corner(self.first_request(f), 2)["status"] = "fail"
-            res = f.assess()
-            self.assertEqual(res["failed"], [])
-            self.assertEqual(res["missing"], [])
-            self.assertEqual(res["overall"], before)
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                before = f.assess()["overall"]
+                f.corner(self.first_request(f), 2)["status"] = "fail"
+                res = f.assess()
+                self.assertEqual(res["failed"], [])
+                self.assertEqual(res["missing"], [])
+                self.assertEqual(res["overall"], before)
 
     def test_duplicate_measurement_names_are_rejected(self):
         # ambiguity is rejected whichever value comes first, and when identical (#290)
         for first, second in ((None, 1.0), (1.0, None), (1e9, 1.0), (1.0, 1e9), (2.0, 2.0)):
-            for f in self.each():
-                n = self.first_request(f)
-                ms = f.corner(n, 2)["measurements"]
-                if not ms:
-                    continue  # waveform-derived bench: no scalar measurements to duplicate
-                name = ms[0]["name"]
-                ms[0:1] = [{"name": name, "value": first}, {"name": name, "value": second}]
-                res = f.assess()
-                self.assertEqual(res["overall"], "INCOMPLETE", (first, second))
-                self.assertEqual(len(res["failed"]), 1, (first, second))
-                self.assertIn("duplicate measurement", res["failed"][0][1])
-                self.assertIn(name, res["failed"][0][1])
-                # nothing graded is minted for the ambiguous unit: its log is an INVALID POINT
-                cdir = self.tmp / "logs"
-                fi.write_corner_logs(cdir, self.tmp, f.plan, res, "rec")
-                logs = [p.read_text() for p in sorted(cdir.glob("*.log"))]
-                bad = [t for t in logs if fi.INVALID_POINT_MARKER in t]
-                self.assertGreaterEqual(len(bad), 1)
-                self.assertEqual(len(bad), len(res["invalid"]))
-                self.assertTrue(all("derived by" not in t for t in bad))
+            for bench in self.BENCHES:
+                with self.subTest(bench=bench):
+                    self.setUp()
+                    f = self.fx(bench)
+                    n = self.first_request(f)
+                    ms = f.corner(n, 2)["measurements"]
+                    if not ms:
+                        continue  # waveform-derived bench: no scalar measurements to duplicate
+                    name = ms[0]["name"]
+                    ms[0:1] = [{"name": name, "value": first}, {"name": name, "value": second}]
+                    res = f.assess()
+                    self.assertEqual(res["overall"], "INCOMPLETE", (first, second))
+                    self.assertEqual(len(res["failed"]), 1, (first, second))
+                    self.assertIn("duplicate measurement", res["failed"][0][1])
+                    self.assertIn(name, res["failed"][0][1])
+                    # nothing graded is minted for the ambiguous unit: its log is an INVALID POINT
+                    cdir = self.tmp / "logs"
+                    fi.write_corner_logs(cdir, self.tmp, f.plan, res, "rec")
+                    logs = [p.read_text() for p in sorted(cdir.glob("*.log"))]
+                    bad = [t for t in logs if fi.INVALID_POINT_MARKER in t]
+                    self.assertGreaterEqual(len(bad), 1)
+                    self.assertEqual(len(bad), len(res["invalid"]))
+                    self.assertTrue(all("derived by" not in t for t in bad))
 
     def test_uniquely_named_measurements_are_unaffected(self):
-        for f in self.each():
-            res = f.assess()
-            self.assertFalse(any("duplicate measurement" in w for _, w in res["failed"]))
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                res = f.assess()
+                self.assertFalse(any("duplicate measurement" in w for _, w in res["failed"]))
 
     def test_null_and_nonfinite_measurements(self):
-        for f in self.each():
-            n = self.first_request(f)
-            ms = f.corner(n, 1)["measurements"]
-            if not ms:  # startup has no .meas: nothing to null
-                continue
-            ms[0]["value"] = None
-            ms[1]["value"] = float("nan")
-            res = f.assess()
-            self.assertEqual(res["overall"], "INCOMPLETE")
-            self.assertTrue(res["missing"] or res["failed"])
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                n = self.first_request(f)
+                ms = f.corner(n, 1)["measurements"]
+                if not ms:  # startup has no .meas: nothing to null
+                    continue
+                ms[0]["value"] = None
+                ms[1]["value"] = float("nan")
+                res = f.assess()
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertTrue(res["missing"] or res["failed"])
 
     def test_nan_alone_is_rejected(self):
         f = self.fx("line-regulation")
@@ -865,118 +889,145 @@ class Fails(TmpCase):
         self.assertEqual(res["overall"], "INCOMPLETE")
 
     def test_duplicate_and_unexpected_corners(self):
-        for f in self.each():
-            n = self.first_request(f)
-            cs = f.reports[n]["corners"]
-            cs.append(copy.deepcopy(cs[0]))
-            extra = copy.deepcopy(cs[0])
-            extra["corner_id"] = extra["corner_id"].replace(cs[0]["corner_id"].split("/")[0], "zz", 1)
-            cs.append(extra)
-            res = f.assess()
-            self.assertEqual(res["overall"], "INCOMPLETE")
-            self.assertGreaterEqual(len([p for p in res["problems"] if "duplicate" in p or "unexpected" in p]), 2)
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                n = self.first_request(f)
+                cs = f.reports[n]["corners"]
+                cs.append(copy.deepcopy(cs[0]))
+                extra = copy.deepcopy(cs[0])
+                extra["corner_id"] = extra["corner_id"].replace(cs[0]["corner_id"].split("/")[0], "zz", 1)
+                cs.append(extra)
+                res = f.assess()
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertGreaterEqual(len([p for p in res["problems"] if "duplicate" in p or "unexpected" in p]), 2)
 
     def test_mismatched_dut(self):
-        for f in self.each():
-            res = f.assess(dut_sha="0" * 64)
-            self.assertEqual(res["overall"], "INCOMPLETE")
-            self.assertTrue(any("DUT sha256" in p for p in res["problems"]))
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                res = f.assess(dut_sha="0" * 64)
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertTrue(any("DUT sha256" in p for p in res["problems"]))
 
     def test_edited_deck_or_testbench_after_generation(self):
-        for f in self.each():
-            n = self.first_request(f)
-            decks = f.decks()
-            decks[n] += "* tampered\n"
-            self.assertTrue(any("deck sha256" in p for p in f.assess(decks=decks)["problems"]))
-            self.assertTrue(any("testbench netlist" in p for p in f.assess(tb_sha="1" * 64)["problems"]))
-            self.assertTrue(any("tb.json changed" in p for p in f.assess(manifest_sha="1" * 64)["problems"]))
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                n = self.first_request(f)
+                decks = f.decks()
+                decks[n] += "* tampered\n"
+                self.assertTrue(any("deck sha256" in p for p in f.assess(decks=decks)["problems"]))
+                self.assertTrue(any("testbench netlist" in p for p in f.assess(tb_sha="1" * 64)["problems"]))
+                self.assertTrue(any("tb.json changed" in p for p in f.assess(manifest_sha="1" * 64)["problems"]))
 
     def test_frozen_request_bytes_verified(self):
-        for f in self.each():
-            n = self.first_request(f)
-            base = f.assess()
-            self.assertFalse([p for p in base["problems"] if "request" in p and "sha256" in p], base["problems"])
-            rp = f.tmp / n / "request.json"
-            orig = rp.read_text()
-            doc = json.loads(orig)
-            edits = {
-                "analysis": lambda d: d.__setitem__("analysis", {"kind": "dc", "args": ["vsup", "3.0", "3.6", "0.005"]}),
-                "options": lambda d: d.__setitem__("options", {"reltol": 1e-1}),
-                "model": lambda d: d.__setitem__("model_selection", "tampered"),
-            }
-            for what, edit in edits.items():
-                with self.subTest(bench=f.bench, edit=what):
-                    d = copy.deepcopy(doc)
-                    edit(d)
-                    rp.write_text(json.dumps(d, indent=2) + "\n")
-                    res = f.assess()
-                    self.assertEqual(res["overall"], "INCOMPLETE")
-                    self.assertTrue(any("request.json sha256 differs" in p for p in res["problems"]), res["problems"])
-            rp.write_text(orig + " ")  # whitespace-only change is still a different frozen byte stream
-            self.assertTrue(any("request.json sha256 differs" in p for p in f.assess()["problems"]))
-            rp.write_text(orig)
-            rp.unlink()
-            res = f.assess()
-            self.assertEqual(res["overall"], "INCOMPLETE")
-            self.assertTrue(any("request.json missing" in p for p in res["problems"]), res["problems"])
-            rp.write_text(orig)
-            f.plan["requests"][[r["name"] for r in f.plan["requests"]].index(n)].pop("request_sha256")
-            res = f.assess()
-            self.assertEqual(res["overall"], "INCOMPLETE")
-            self.assertTrue(any("no request_sha256" in p for p in res["problems"]), res["problems"])
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                n = self.first_request(f)
+                base = f.assess()
+                self.assertFalse([p for p in base["problems"] if "request" in p and "sha256" in p], base["problems"])
+                rp = f.tmp / n / "request.json"
+                orig = rp.read_text()
+                doc = json.loads(orig)
+                edits = {
+                    "analysis": lambda d: d.__setitem__("analysis", {"kind": "dc", "args": ["vsup", "3.0", "3.6", "0.005"]}),
+                    "options": lambda d: d.__setitem__("options", {"reltol": 1e-1}),
+                    "model": lambda d: d.__setitem__("model_selection", "tampered"),
+                }
+                for what, edit in edits.items():
+                    with self.subTest(edit=what):
+                        d = copy.deepcopy(doc)
+                        edit(d)
+                        rp.write_text(json.dumps(d, indent=2) + "\n")
+                        res = f.assess()
+                        self.assertEqual(res["overall"], "INCOMPLETE")
+                        self.assertTrue(any("request.json sha256 differs" in p for p in res["problems"]), res["problems"])
+                rp.write_text(orig + " ")  # whitespace-only change is still a different frozen byte stream
+                self.assertTrue(any("request.json sha256 differs" in p for p in f.assess()["problems"]))
+                rp.write_text(orig)
+                rp.unlink()
+                res = f.assess()
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertTrue(any("request.json missing" in p for p in res["problems"]), res["problems"])
+                rp.write_text(orig)
+                f.plan["requests"][[r["name"] for r in f.plan["requests"]].index(n)].pop("request_sha256")
+                res = f.assess()
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertTrue(any("no request_sha256" in p for p in res["problems"]), res["problems"])
 
     def test_missing_body_spice_is_a_problem_not_a_matching_deck(self):
-        for f in self.each():
-            gone = self.first_request(f)
-            (f.tmp / gone / "body.spice").unlink()
-            decks, res = ingest_from_disk(f)
-            self.assertNotIn(gone, decks)  # load_work omits an absent file and keeps the rest
-            self.assertEqual(res["overall"], "INCOMPLETE")
-            missing = [p for p in res["problems"] if "body.spice missing" in p]
-            self.assertEqual(missing, [f"request {gone!r}: body.spice missing, cannot verify it against the plan"],
-                             res["problems"])
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                gone = self.first_request(f)
+                (f.tmp / gone / "body.spice").unlink()
+                decks, res = ingest_from_disk(f)
+                self.assertNotIn(gone, decks)  # load_work omits an absent file and keeps the rest
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                missing = [p for p in res["problems"] if "body.spice missing" in p]
+                self.assertEqual(missing, [f"request {gone!r}: body.spice missing, cannot verify it against the plan"],
+                                 res["problems"])
 
     def test_empty_decks_from_load_work_verify_every_planned_request(self):
-        for f in self.each():
-            for r in f.plan["requests"]:
-                (f.tmp / r["name"] / "body.spice").unlink()
-            decks, res = ingest_from_disk(f)
-            self.assertEqual(decks, {})
-            self.assertEqual(res["overall"], "INCOMPLETE")
-            self.assertEqual([p for p in res["problems"] if "body.spice missing" in p],
-                             [f"request {r['name']!r}: body.spice missing, cannot verify it against the plan"
-                              for r in f.plan["requests"]], res["problems"])
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                for r in f.plan["requests"]:
+                    (f.tmp / r["name"] / "body.spice").unlink()
+                decks, res = ingest_from_disk(f)
+                self.assertEqual(decks, {})
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertEqual([p for p in res["problems"] if "body.spice missing" in p],
+                                 [f"request {r['name']!r}: body.spice missing, cannot verify it against the plan"
+                                  for r in f.plan["requests"]], res["problems"])
 
     def test_decks_and_requests_are_verified_without_dut_manifest_or_tb_sha(self):
-        for f in self.each():
-            n = self.first_request(f)
-            decks, reqs = f.decks(), f.requests()
-            decks[n] += "* tampered\n"
-            reqs[n] += " "
-            res = fi.assess_bench(f.bench, f.tb, f.plan, f.reports, f.tmp, decks=decks, requests=reqs)
-            self.assertEqual(res["overall"], "INCOMPLETE")
-            self.assertTrue(any(repr(n) in p and "deck sha256 differs" in p for p in res["problems"]), res["problems"])
-            self.assertTrue(any(repr(n) in p and "request.json sha256 differs" in p for p in res["problems"]),
-                            res["problems"])
-            # None still skips: a caller with no work dir gets no hash verdict at all
-            self.assertEqual(fi.assess_bench(f.bench, f.tb, f.plan, f.reports, f.tmp)["problems"], [])
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                n = self.first_request(f)
+                decks, reqs = f.decks(), f.requests()
+                decks[n] += "* tampered\n"
+                reqs[n] += " "
+                res = fi.assess_bench(f.bench, f.tb, f.plan, f.reports, f.tmp, decks=decks, requests=reqs)
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertTrue(any(repr(n) in p and "deck sha256 differs" in p for p in res["problems"]), res["problems"])
+                self.assertTrue(any(repr(n) in p and "request.json sha256 differs" in p for p in res["problems"]),
+                                res["problems"])
+                # None still skips: a caller with no work dir gets no hash verdict at all
+                self.assertEqual(fi.assess_bench(f.bench, f.tb, f.plan, f.reports, f.tmp)["problems"], [])
 
     def test_duplicate_subckt_definition_in_deck(self):
-        for f in self.each():
-            n = self.first_request(f)
-            decks = f.decks()
-            decks[n] += "\n.subckt bandgap_top a b c\n.ends\n"
-            probs = f.assess(decks=decks)["problems"]
-            self.assertTrue(any("defined 2 times" in p for p in probs), probs)
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                n = self.first_request(f)
+                decks = f.decks()
+                decks[n] += "\n.subckt bandgap_top a b c\n.ends\n"
+                probs = f.assess(decks=decks)["problems"]
+                self.assertTrue(any("defined 2 times" in p for p in probs), probs)
 
     def test_version_and_provenance_mismatch(self):
-        for f in self.each():
-            n = self.first_request(f)
-            f.reports[n]["environment"]["remote"]["runner_compatibility"] = "mismatch"
-            f.reports[n]["environment"]["remote"]["runner_klt_version"] = "0.6.0"
-            res = f.assess()
-            self.assertEqual(res["overall"], "INCOMPLETE")
-            self.assertTrue(any("compatibility" in p for p in res["problems"]))
+        for bench in self.BENCHES:
+            with self.subTest(bench=bench):
+                self.setUp()
+                f = self.fx(bench)
+                n = self.first_request(f)
+                f.reports[n]["environment"]["remote"]["runner_compatibility"] = "mismatch"
+                f.reports[n]["environment"]["remote"]["runner_klt_version"] = "0.6.0"
+                res = f.assess()
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertTrue(any("compatibility" in p for p in res["problems"]))
 
     def test_unknown_runner_and_missing_remote(self):
         f = self.fx("line-regulation")
