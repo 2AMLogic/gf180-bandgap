@@ -20,6 +20,7 @@ sys.path.insert(0, str(SIM / "tools"))
 
 import mk_klt_request as mk  # noqa: E402
 import tc_ingest as ti  # noqa: E402
+from suite import analysis  # noqa: E402
 
 TB = ti.load_tb()
 EXPECTED = ti.expected_points(TB)
@@ -249,6 +250,30 @@ class OuterIdentity(unittest.TestCase):
             ti.write_corner_logs(d / "good", d, good, pts, "rec")
             self.assertEqual(len(list((d / "good").glob("*.log"))), 3 * len(EXPECTED))
             self.assertIn("m_vref =", (d / "good" / "tt_27c_2.97v.log").read_text())
+
+    def test_exported_invalid_log_withholds_its_numbers_from_the_suite(self):
+        """A corner lacking a required measurement is exported with the INVALID POINT trailer, so the
+        suite reads none of the numbers its raw log does carry (#619)."""
+        key = EXPECTED[0]
+        vals = good_vals()
+        del vals["vref_m40"]
+        c = corner(key, vals)
+        c["artifacts"] = {"log": "unit.log"}
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "unit.log").write_text("m_vref = 1.2000000000e+00\n")
+            rep = report(override={key: c})
+            pts, *_ = ti.collect(rep, EXPECTED)
+            self.assertNotIn(key, pts)
+            ti.write_corner_logs(d / "c", d, rep, pts, "rec")
+            log = (d / "c" / f"{ti.corner_id_at(key[0], 27, key[1])}.log").read_text()
+            samples = analysis.read_corner_logs(d / "c")
+        self.assertIn("m_vref = 1.2000000000e+00", log)  # the raw log does carry a number
+        self.assertIn(ti.INVALID_POINT_MARKER, log)
+        self.assertEqual(len(samples), 3 * len(EXPECTED))
+        invalid = [cid for cid, v in samples.items() if not v]
+        self.assertEqual(sorted(invalid), sorted(ti.corner_id_at(key[0], t, key[1]) for t in ti.OUTER_TEMPS_C))
+        self.assertTrue(all("vref" in v for cid, v in samples.items() if cid not in invalid))
 
     def test_log_export_malformed_ids_write_nothing(self):
         pts, *_ = ti.collect(report(), EXPECTED)

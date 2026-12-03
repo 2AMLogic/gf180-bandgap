@@ -16,8 +16,6 @@ Nothing here mutates anything under ``records/``, ``netlist-snapshots/`` or
 
 from __future__ import annotations
 
-import math
-import re
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -25,24 +23,18 @@ from pathlib import Path
 
 from .spec import Limit, SpecLine
 
-# The corner-id grammar is shared with the evidence checker, so it lives in
-# neither package: sim/corner_id_grammar.py. Every known caller of this module
-# inserts SIM_DIR onto sys.path before importing suite.analysis (see
-# suite.combined's identical note, issue #154); the insert keeps that true
+# The corner-id grammar and the measurement-line syntax are shared with the
+# harness (the evidence checker, the PVT runner) -- the latter also with the
+# fleet ingest tools -- so both live in neither package:
+# sim/corner_id_grammar.py and sim/corner_log_syntax.py. Every known caller of
+# this module inserts SIM_DIR onto sys.path before importing suite.analysis
+# (see suite.combined's identical note, issue #154); the insert keeps that true
 # under `python3 -m sim.suite.<module>` too, where sys.path[0] is the CWD.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from corner_id_grammar import CornerKey as CornerKey  # noqa: E402  (needs sys.path)
 from corner_id_grammar import parse_corner_id  # noqa: E402  (needs sys.path)
-
-#: ``print`` output for a length-1 vector: "m_vref = 1.2291153728e+00".
-MEASUREMENT_RE = re.compile(r"^\s*m_(\w+)\s*=\s*([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)\s*$")
-
-#: First line of the trailer the PVT runner appends to the raw log of a point
-#: it did not accept (non-zero exit, simulator error diagnostic, missing
-#: measurement, timeout, signal). Mirrors ``harness.runner.INVALID_POINT_MARKER``
-#: (a test pins the two together); duplicated so this module stays importable
-#: without the harness on ``sys.path``.
-INVALID_POINT_MARKER = "*** sim/harness: INVALID POINT"
+from corner_log_syntax import INVALID_POINT_MARKER as INVALID_POINT_MARKER  # noqa: E402  (needs sys.path)
+from corner_log_syntax import scan_measurements  # noqa: E402  (needs sys.path)
 
 #: Ratified box-method temperature span, -40..125 degC.
 BOX_SPAN_C = 165.0
@@ -50,21 +42,7 @@ BOX_SPAN_C = 165.0
 
 def parse_log(text: str) -> dict[str, float]:
     """Every finite ``m_<name> = <scalar>`` line of one raw ngspice log."""
-    found: dict[str, float] = {}
-    for line in text.splitlines():
-        match = MEASUREMENT_RE.match(line)
-        if match:
-            try:
-                value = float(match.group(2))
-            except ValueError:  # pragma: no cover - the regex constrains this
-                continue
-            if math.isfinite(value):
-                found[match.group(1)] = value
-            else:
-                # ``1e999`` overflows to inf: not evidence, so the
-                # measurement reads as absent (NO DATA), never PASS.
-                found.pop(match.group(1), None)
-    return found
+    return scan_measurements(text)[0]
 
 
 def log_is_invalid(text: str) -> bool:

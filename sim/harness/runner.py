@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import math
 import re
 import shutil
 import subprocess
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -18,8 +18,16 @@ from .testbench import Testbench
 NGSPICE = "ngspice"
 DEFAULT_TIMEOUT_S = 300
 
-# `print` output for a length-1 vector: "m_vout = 6.9043645202e-01"
-_MEAS_RE = re.compile(r"^\s*m_(\w+)\s*=\s*([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)\s*$")
+# The measurement-line syntax and the INVALID POINT marker are shared with the
+# suite's reader (sim/suite/analysis.py) and the fleet ingest tools, so they
+# live in neither package: sim/corner_log_syntax.py. Its parent directory is
+# the one that makes `harness` itself importable; the insert keeps this module
+# importable on its own under `python3 -m sim.harness.<module>`, where
+# sys.path[0] is the CWD.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from corner_log_syntax import INVALID_POINT_MARKER as INVALID_POINT_MARKER  # noqa: E402  (needs sys.path)
+from corner_log_syntax import scan_measurements  # noqa: E402  (needs sys.path)
+
 #: A simulator error diagnostic. Anchored at the start of a line so ngspice's
 #: benign chatter -- ``Warning: Dynamic gmin stepping failed`` (a warning: the
 #: solver falls back to source stepping and converges), ``Note: ...`` -- does
@@ -29,13 +37,6 @@ _ERROR_RE = re.compile(
     r"^\s*(?:Error|ERROR|Fatal|fatal error|doAnalyses:|run simulation\(s\) aborted)",
     re.MULTILINE,
 )
-
-#: First line of the trailer :func:`run_point` appends to the raw log of any
-#: point it did not accept (``status != "ok"``), *after* ngspice's own output,
-#: which is preserved verbatim above it. Downstream readers of the raw logs
-#: (``sim/suite/analysis.py``) key on this so an invalid point's numbers can
-#: never feed a PASS verdict. Keep in sync with ``suite.analysis``.
-INVALID_POINT_MARKER = "*** sim/harness: INVALID POINT"
 
 
 class NgspiceMissing(RuntimeError):
@@ -168,31 +169,9 @@ class PointResult:
         return record
 
 
-def _scan_measurements(text: str) -> tuple[dict[str, float], dict[str, str]]:
-    """Split ``m_<name> = <scalar>`` lines into finite values and non-finite text."""
-    found: dict[str, float] = {}
-    nonfinite: dict[str, str] = {}
-    for line in text.splitlines():
-        match = _MEAS_RE.match(line)
-        if match:
-            try:
-                value = float(match.group(2))
-            except ValueError:  # pragma: no cover - regex already constrains this
-                continue
-            name = match.group(1)
-            if math.isfinite(value):
-                found[name] = value
-                nonfinite.pop(name, None)
-            else:
-                # Text such as ``1e999`` overflows to inf; never evidence.
-                found.pop(name, None)
-                nonfinite[name] = match.group(2)
-    return found, nonfinite
-
-
 def parse_measurements(text: str) -> dict[str, float]:
     """Finite ``m_<name>`` scalars only; overflowed/inf/nan values are dropped."""
-    return _scan_measurements(text)[0]
+    return scan_measurements(text)[0]
 
 
 def first_diagnostic(text: str) -> str:
@@ -214,7 +193,7 @@ def classify_point(
     rule is independent of whether the measurements parsed: numbers printed
     before (or despite) a simulator error are not evidence.
     """
-    measurements, nonfinite = _scan_measurements(output)
+    measurements, nonfinite = scan_measurements(output)
     missing = [name for name in measure_names if name not in measurements]
     diagnostic = first_diagnostic(output)
 
