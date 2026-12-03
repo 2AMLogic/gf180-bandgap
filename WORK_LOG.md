@@ -4,12 +4,17 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ## Archives
 
+- [2026-10](work_log/WORK_LOG_2026-10.md)
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
 ## Entries
 
 ### 2026-12-02
 
+- **PR #613**: fix: require measured emitter area for each extracted PNP
+- **PR #611**: test: isolate fleet ingest failures by bench
+- **Issue #564** (closed): Remove the default PNP emitter area from extracted DUT generation
+- **Issue #609** (closed): Remove the generator that interrupts fleet subtests after the first failure
 - **PR #603**: fix: import fleet_common under one module name in the klt request tools
 - **PR #595**: Bump Repo Skills 0.26.1 -> 0.27.3
 - **Issue #600** (closed): fleet_common is loaded twice (fleet_common + tools.fleet_common) in one process
@@ -383,8 +388,4 @@ Chronological record of recently merged pull requests and closed issues, maintai
 - **Issue #215** (closed): Suite completion must require all benches and complete gated measurements
 - **PR #213**: sim: record equal-Ie Q2 array ratio on the gf180 fleet (DR-0007 item 1)
 - **Issue #208** (closed): DR-0007: record equal-Ie Q2 array ratio on the gf180 fleet
-
-### 2026-10-03
-
-- **PR #201**: design: Q2 as 4x unit PNP array, rescale R2, ratify DR-0007 (#87)
 
