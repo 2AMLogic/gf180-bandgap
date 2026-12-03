@@ -46,6 +46,10 @@ sys.path.insert(0, str(HERE))
 import fleet_common as fc  # noqa: E402
 from harness import corners as hc  # noqa: E402
 from harness.testbench import dut_provenance_class  # noqa: E402
+# The INVALID POINT trailer a corner without valid data gets is read back by
+# the suite; its first line is the one definition harness.runner and
+# suite.analysis use too (sim/corner_log_syntax.py).
+from corner_log_syntax import INVALID_POINT_MARKER as INVALID_POINT_MARKER  # noqa: E402
 
 EXPERIMENT = "output-voltage-tc"
 TB_JSON = SIM / EXPERIMENT / "testbench" / "tb.json"
@@ -379,7 +383,6 @@ def build_record(record, stamp, report, req, tb, expected, points, missing, fail
 
 
 OUTER_TEMPS_C = (-40, 27, 125)
-INVALID_POINT_MARKER = "*** sim/harness: INVALID POINT"  # mirrors harness.runner / suite.analysis
 
 
 def corner_id_at(process: str, temp_c: int, vdd: float) -> str:

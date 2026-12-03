@@ -67,6 +67,10 @@ import mk_klt_fleet_request as mkfr  # noqa: E402
 import mk_klt_request as mkr  # noqa: E402
 from harness import corners as hc  # noqa: E402
 from harness.testbench import dut_provenance_class  # noqa: E402
+# The INVALID POINT trailer a corner without valid data gets is read back by
+# the suite; its first line is the one definition harness.runner and
+# suite.analysis use too (sim/corner_log_syntax.py).
+from corner_log_syntax import INVALID_POINT_MARKER as INVALID_POINT_MARKER  # noqa: E402
 
 BENCHES = ("psrr-dc", "line-regulation", "startup", "iq")
 NOISE_BENCH = "output-noise"
@@ -79,7 +83,6 @@ MEASURED = "MEASURED"
 #: a fleet bench read the same; report.py is not touched by the fleet path, so
 #: the equality is pinned by NoiseIngest.test_waiver_wording_is_pinned_to_the_harness_skip.
 SPREAD_FLOOR_SKIP_REASON = "single-sample grid: spread floor not applicable (n=1)"
-INVALID_POINT_MARKER = "*** sim/harness: INVALID POINT"  # mirrors harness.runner / suite.analysis
 
 #: tb.json checks that are ratified-spec limits. Every other tb.json check is
 #: a sanity check on the measurement itself. (A test pins these to the suite's

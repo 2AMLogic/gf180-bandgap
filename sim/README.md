@@ -79,6 +79,13 @@ sim/
   (`sim/harness/evidence_lint.py`) and the suite's reader
   (`sim/suite/analysis.py`) both import it, so neither derives the grammar
   for itself. A new reader of corner log names imports it too.
+- **The measurement line has one parser.** `sim/corner_log_syntax.py` is
+  the single implementation of the `m_<name> = <scalar>` lines a corner log
+  carries its numbers as, and of the INVALID POINT trailer's first line: the
+  PVT runner (`sim/harness/runner.py`), the suite's reader
+  (`sim/suite/analysis.py`) and the fleet ingest tools (`sim/tools/`) all
+  import it, so a replay reads a log exactly as the run that wrote it did. A
+  new reader or writer of corner logs imports it too.
 - **`testbench/`** is not versioned per record — it holds the current
   testbench netlist(s)/xschem export(s) used to generate records. If the
   testbench itself changes in a way that could affect comparability across
