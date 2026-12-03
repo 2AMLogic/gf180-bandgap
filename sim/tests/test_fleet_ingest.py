@@ -871,23 +871,6 @@ class Fails(TmpCase):
                 self.assertEqual(res["overall"], "INCOMPLETE")
                 self.assertTrue(res["missing"] or res["failed"])
 
-    def test_nan_alone_is_rejected(self):
-        f = self.fx("line-regulation")
-        f.corner("sweep", 0)["measurements"][0]["value"] = float("inf")
-        res = f.assess()
-        self.assertEqual(res["overall"], "INCOMPLETE")
-        self.assertIn("non-finite", res["missing"][0][1])
-        self.assertEqual(res["failed"], [])
-
-    def test_nonfinite_waveform_value_is_rejected(self):
-        def wave(r, p, s, t):
-            w = tran_wave(r["supply_v"])
-            w["v(vref)"][-1] = float("nan")
-            return w
-        # json.dumps writes NaN literal; reading it back must not produce a PASS
-        res = self.fx("startup", wave=wave).assess()
-        self.assertEqual(res["overall"], "INCOMPLETE")
-
     def test_duplicate_and_unexpected_corners(self):
         for bench in self.BENCHES:
             with self.subTest(bench=bench):
@@ -1029,6 +1012,37 @@ class Fails(TmpCase):
                 self.assertEqual(res["overall"], "INCOMPLETE")
                 self.assertTrue(any("compatibility" in p for p in res["problems"]))
 
+    def test_unsupported_analysis_never_yields_data(self):
+        # a worker that dropped the waveform artifact (capability not delivered)
+        for bench in self.BENCHES:
+            if bench == "iq":
+                continue  # `.meas` readings only: the iq request asks for no waveform
+            with self.subTest(bench=bench):
+                self.setUp()
+                res = self.fx(bench, include_wave=False).assess()
+                self.assertEqual(res["overall"], "INCOMPLETE")
+
+
+class FixedBenchFails(TmpCase):
+    """Fixed-bench failure fixtures that do not depend on Fails.BENCHES."""
+
+    def test_nan_alone_is_rejected(self):
+        f = self.fx("line-regulation")
+        f.corner("sweep", 0)["measurements"][0]["value"] = float("inf")
+        res = f.assess()
+        self.assertEqual(res["overall"], "INCOMPLETE")
+        self.assertIn("non-finite", res["missing"][0][1])
+        self.assertEqual(res["failed"], [])
+
+    def test_nonfinite_waveform_value_is_rejected(self):
+        def wave(r, p, s, t):
+            w = tran_wave(r["supply_v"])
+            w["v(vref)"][-1] = float("nan")
+            return w
+        # json.dumps writes NaN literal; reading it back must not produce a PASS
+        res = self.fx("startup", wave=wave).assess()
+        self.assertEqual(res["overall"], "INCOMPLETE")
+
     def test_unknown_runner_and_missing_remote(self):
         f = self.fx("line-regulation")
         r = f.reports["sweep"]["environment"]["remote"]
@@ -1042,16 +1056,6 @@ class Fails(TmpCase):
         f = self.fx("line-regulation")
         f.plan["submitting_klt_version"] = "0.5.0"
         self.assertTrue(any("differs" in p for p in f.assess()["problems"]))
-
-    def test_unsupported_analysis_never_yields_data(self):
-        # a worker that dropped the waveform artifact (capability not delivered)
-        for bench in self.BENCHES:
-            if bench == "iq":
-                continue  # `.meas` readings only: the iq request asks for no waveform
-            with self.subTest(bench=bench):
-                self.setUp()
-                res = self.fx(bench, include_wave=False).assess()
-                self.assertEqual(res["overall"], "INCOMPLETE")
 
     def test_missing_request_report(self):
         f = self.fx("startup")
