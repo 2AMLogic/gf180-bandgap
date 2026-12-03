@@ -3,12 +3,12 @@
 This roadmap is generated from the current GitHub label state by the Loom Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T09:40:26Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T18:54:57Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#617**: chore(loom): resync installed Loom to v0.20.78 *(held: champion merge-risk hold)*
+- **#623**: chore(loom): resync installed Loom to v0.20.82 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -52,7 +52,7 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#617**: chore(loom): resync installed Loom to v0.20.78 *(held: champion merge-risk hold)*
+- **#623**: chore(loom): resync installed Loom to v0.20.82 *(held: champion merge-risk hold)*
 
 ## Proposed
 

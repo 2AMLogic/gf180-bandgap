@@ -9,6 +9,13 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ## Entries
 
+### 2026-12-03
+
+- **PR #622**: test: move fixed-bench fleet failure tests out of Fails
+- **Issue #621** (closed): Run the five fixed-bench fleet failure tests only once
+- **PR #620**: refactor(sim): share one measurement-line parser between runner, suite and fleet ingest
+- **Issue #619** (closed): Share ngspice scalar parsing between the PVT runner and suite replay
+
 ### 2026-12-02
 
 - **PR #613**: fix: require measured emitter area for each extracted PNP
