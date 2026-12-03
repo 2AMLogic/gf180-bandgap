@@ -3,7 +3,7 @@
 This roadmap is generated from the current GitHub label state by the Loom Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T20:23:35Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T02:11:08Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -40,13 +40,13 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#609**: Remove the generator that interrupts fleet subtests after the first failure
+_None._
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#610**: chore(loom): resync installed Loom to v0.20.69
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -67,7 +67,6 @@ Issues carrying `loom:curated`.
 ## Proposed (Architect / Hermit)
 
 - **#540**: Draw bandgap device rows once and reuse their terminal positions *(hermit)* *(held)*
-- **#564**: Remove the default PNP emitter area from extracted DUT generation *(hermit)* *(held)*
 
 ## Epics
 
@@ -83,11 +82,11 @@ Issues carrying `loom:curated`.
 | Very important | 0 |
 | Important | 3 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 11 |
-| PRs awaiting review | 1 |
+| PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 1 |
 | Curated | 5 |
-| Architect / Hermit proposals | 2 |
+| Architect / Hermit proposals | 1 |
 | Active epics | 3 |
 <!-- guide:plan-body:end -->
