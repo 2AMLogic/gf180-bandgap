@@ -11,6 +11,7 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ### 2026-12-04
 
+- **PR #633**: chore(loom): resync installed Loom to v0.20.87
 - **PR #630**: Bump Repo Skills 0.27.3 -> 0.27.4
 - **PR #628**: refactor: place bandgap_top rows once, reusing terminal positions
 - **Issue #540** (closed): Draw bandgap device rows once and reuse their terminal positions
