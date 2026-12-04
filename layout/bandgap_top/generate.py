@@ -70,13 +70,12 @@ gf180-bandgap#160/#166) — no reserved corridor:
   ``metal4.width``/``metal4.space`` rule at all, so routing on Metal4 would
   put geometry outside DRC coverage).
 
-**Why two passes.** :func:`assign_spine_x` needs every terminal's position
-before it can legalize spine x's against them, but terminal positions come
-from actually drawing each row's items. ``build()`` therefore runs
-:func:`place_rows` twice: once against a :class:`NullBuilder` (all drawing
-calls are no-ops) purely to discover terminal positions, then for real once
-spines are assigned. Item placement never depends on the routing scheme, so
-both passes place every item identically.
+**Placement before spine assignment.** :func:`assign_spine_x` needs every
+terminal's position before it can legalize spine x's against them, and
+terminal positions come from placing each row's items. Item placement never
+depends on the routing scheme, so ``build()`` draws every row exactly once,
+up front, and feeds the geometry :func:`place_rows` returns to both
+:func:`assign_spine_x` and :func:`route_rows`, in that order.
 
 **How much this recovers, and how the estimate compares with what's
 actually drawn**, is written up in
@@ -319,27 +318,6 @@ class Builder(BuilderBase):
         for i in range(count):
             cy = start + i * CT_PITCH + CT // 2
             self.contact(cx, cy)
-
-
-class NullBuilder(Builder):
-    """A :class:`Builder` whose drawing calls are all no-ops.
-
-    ``build()`` runs the row-placement pass once against this class purely
-    to discover terminal positions (:func:`assign_spine_x` needs them before
-    it can legalize spine x's), then again for real against a genuine
-    :class:`Builder` once spines are known -- see the module docstring's
-    "Why two passes". Deliberately skips ``BuilderBase.__init__`` (no real
-    ``klayout.db`` layout is needed for a dry run).
-    """
-
-    def __init__(self) -> None:  # noqa: super-init-not-called -- see docstring
-        pass
-
-    def box(self, layer: tuple[int, int], x0: int, y0: int, x1: int, y1: int) -> None:
-        pass
-
-    def label(self, x: int, y: int, text: str) -> None:
-        pass
 
 
 # --------------------------------------------------------------------------- #
@@ -743,11 +721,10 @@ def _bridge_implants(
 def place_rows(b: Builder, rows: list[plan_mod.Row]) -> list[dict]:
     """Place every row's items left to right, starting at the block's own
     left edge (``x = 0`` -- no reserved routing corridor, see the module
-    docstring's "Routing style"), collecting each row's terminals and
-    geometry. Item placement never depends on the routing scheme, so this
-    can run once against a :class:`NullBuilder` to discover terminal
-    positions before spines are assigned, then again for real -- see
-    ``build()``.
+    docstring's "Routing style"), drawing them and collecting each row's
+    terminals and geometry. Item placement never depends on the routing
+    scheme, so the returned geometry is what both :func:`assign_spine_x`
+    and :func:`route_rows` consume -- see ``build()``.
     """
     row_geometry: list[dict] = []
     y = 0
@@ -931,14 +908,9 @@ def build() -> tuple[Builder, dict]:
     flat, rows = plan_mod.load_plan()
     nets = plan_mod.routed_nets(rows)
 
-    # Pass 1 (dry run): discover terminal positions so spines can be
-    # legalized against them -- see the module docstring's "Why two passes".
-    dry_row_geometry = place_rows(NullBuilder(), rows)
-    spine_x, spine_span = assign_spine_x(nets, dry_row_geometry)
-
-    # Pass 2: draw for real, now that spine x's are known.
     b = Builder()
     row_geometry = place_rows(b, rows)
+    spine_x, spine_span = assign_spine_x(nets, row_geometry)
     route_rows(b, row_geometry, spine_x)
 
     block_top = row_geometry[-1]["y0"] + row_geometry[-1]["row_h"]
