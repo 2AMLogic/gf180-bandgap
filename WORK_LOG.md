@@ -9,6 +9,10 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ## Entries
 
+### 2026-12-04
+
+- **PR #625**: chore(loom): resync installed Loom to v0.20.84
+
 ### 2026-12-03
 
 - **PR #622**: test: move fixed-bench fleet failure tests out of Fails
