@@ -20,6 +20,23 @@ well understood at 180nm-class nodes and the gf180mcu PDK is uncontested —
 a good first target for proving out an agent-native, open-source-only path
 from spec to measured silicon.
 
+## Layout
+
+![Overview render of the committed bandgap_top layout, which predates the DR-0007 schematic amendment](https://github.com/2AMLogic/gf180-bandgap/releases/download/layout-latest/overview.png)
+
+Rendered from the committed
+[`bandgap_top.gds`](layout/bandgap_top/bandgap_top.gds) and republished on
+every push to `main` that changes it
+([`.github/workflows/layout-preview.yml`](.github/workflows/layout-preview.yml)).
+The [`layout-latest` release](https://github.com/2AMLogic/gf180-bandgap/releases/tag/layout-latest)
+names the commit the image shows and the GDS SHA-256; its DRC line reads
+`not run` because the preview workflow runs only the renderer. The verdict of
+record is the repo's own DRC and LVS records in
+[`layout/README.md`](layout/README.md), not this page. As the Status paragraph
+below records, the committed layout predates
+[DR-0007](spec/decision-records/0007-q2-array-dvbe-ratio.md), so the image
+shows the pre-amendment layout.
+
 ## Target specification (RATIFIED 2026-07-31, see issue #1 and #35)
 
 Ratified by the operator conditional on the amendments in #35 (spec-review
@@ -81,7 +98,7 @@ travel with the claim" section carries the narrative detail a machine-graded
 `met`/`unmet` alone can't, including a real post-layout regression on the
 output-reference and temperature-coefficient rows (item 7).
 
-## Layout
+## Repository layout
 
 ```
 spec/          ratified spec + decision records

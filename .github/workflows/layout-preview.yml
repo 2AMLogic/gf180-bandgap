@@ -1,0 +1,29 @@
+name: Layout preview
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - layout/bandgap_top/bandgap_top.gds
+      - .github/workflows/layout-preview.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: layout-preview-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: 2AMLogic/klayout-tools@9152898a2cde84ba0ec2d95b1053ba3274053108 # v0.10.0
+        with:
+          layout: layout/bandgap_top/bandgap_top.gds
+          verbs: render
+          deck: gf180mcu
+          publish-release-tag: layout-latest
