@@ -3,12 +3,12 @@
 This roadmap is generated from the current GitHub label state by the Loom Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-05T09:39:21Z (snapshot; compare against live labels)_
+_Generated: 2026-12-06T05:29:47Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#636**: feat: publish a rolling layout preview and show it in the README *(held: champion critical-file hold)*
+_None._
 
 ## Very Important
 
@@ -40,7 +40,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#596**: README: show the layout via rolling release asset (post-pilot adoption wave)
+_None._
 
 ## PRs Awaiting Review
 
@@ -52,7 +52,7 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#636**: feat: publish a rolling layout preview and show it in the README — closes #596 *(held: champion critical-file hold)*
+_None._
 
 ## Proposed
 
@@ -63,7 +63,7 @@ Issues carrying `loom:curated`.
 - **#239**: DR-0007: execute final-DUT fleet suite and mismatch evidence run *(curated)* *(held)*
 - **#308**: ci: fail when committed bandgap_top.gds differs from generate.py output *(curated)* *(held)*
 - **#358**: T1 item 11: declare ERC well/substrate ties now that klayout-tools#2169 is fixed, then cite item 11 *(curated)* *(held)*
-- **#596**: README: show the layout via rolling release asset (post-pilot adoption wave) *(curated)*
+- **#596**: README: show the layout via rolling release asset (post-pilot adoption wave) *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
@@ -79,14 +79,14 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 0 |
 | Very important | 0 |
 | Important | 3 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 10 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 1 |
+| Approved PRs awaiting merge | 0 |
 | Curated | 6 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 3 |
