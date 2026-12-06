@@ -3,12 +3,12 @@
 This roadmap is generated from the current GitHub label state by the Loom Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-06T08:53:16Z (snapshot; compare against live labels)_
+_Generated: 2026-12-06T23:46:30Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#640**: chore(loom): resync installed Loom to v0.20.95 *(held: champion merge-risk hold)*
+_None._
 
 ## Very Important
 
@@ -22,6 +22,7 @@ _None._
 
 - **#203**: DR-0007 phase A: measure array ratio and finalize schematic PVT evidence
 - **#204**: DR-0007 phase B: regenerate layout and record pinned extracted verification *(held)*
+- **#211**: DR-0007: record final schematic fleet suite and mismatch signoff *(held)*
 - **#239**: DR-0007: execute final-DUT fleet suite and mismatch evidence run *(held)*
 
 ## Ready
@@ -46,13 +47,13 @@ _None._
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#642**: chore(loom): resync installed Loom to v0.20.101
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#640**: chore(loom): resync installed Loom to v0.20.95 *(held: champion merge-risk hold)*
+_None._
 
 ## Proposed
 
@@ -79,14 +80,14 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 0 |
 | Very important | 0 |
-| Important | 3 |
+| Important | 4 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 0 |
-| Held, no other bucket | 10 |
-| PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 1 |
+| Held, no other bucket | 9 |
+| PRs awaiting review | 1 |
+| Approved PRs awaiting merge | 0 |
 | Curated | 6 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 3 |
