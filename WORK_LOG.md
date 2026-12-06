@@ -9,6 +9,10 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ## Entries
 
+### 2026-12-06
+
+- **PR #636**: feat: publish a rolling layout preview and show it in the README
+
 ### 2026-12-05
 
 - **PR #637**: chore(loom): resync installed Loom to v0.20.92
