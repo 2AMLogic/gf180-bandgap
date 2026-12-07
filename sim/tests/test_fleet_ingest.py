@@ -1786,7 +1786,7 @@ class SharedHelpers(unittest.TestCase):
         self.assertFalse(hasattr(ti, "sha256"))
         rep = {"corners": [{"corner_id": "tt/3.300V/27C", "status": "pass",
                             "measurements": [{"name": n, "value": float("nan")} for n in ti.REQUIRED]}]}
-        pts, miss, fail, prob = ti.collect(rep, [("tt", 3.3)])
+        pts, miss, fail, prob, _ = ti.collect(rep, [("tt", 3.3)])
         self.assertEqual(pts, {})
         self.assertTrue(miss)  # NaN is not a measurement (was silently accepted before #237)
 

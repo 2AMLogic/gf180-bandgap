@@ -94,6 +94,15 @@ def corner_key(corner_id) -> tuple[str, float]:
     return process, supply
 
 
+def unit_key(corner_id) -> tuple[str, float]:
+    """The expected-point key of a report corner id: 'tt/2.970V/27C' -> ('tt', 2.97).
+
+    `corner_key` with the supply rounded the way `expected_points` rounds it,
+    so a returned unit and its expected point are the same key."""
+    p, v = corner_key(corner_id)
+    return p, round(v, 4)
+
+
 def expected_points(tb: dict | None = None) -> list[tuple[str, float]]:
     """Process x supply points the bench's own tb.json demands (temperature is
     the internal 1 C sweep, so the outer axis is a single point)."""
@@ -119,7 +128,7 @@ def curve_of(vals: dict) -> dict[int, float]:
 
 
 def collect(report: dict, expected: list[tuple[str, float]], deck_sha256: str | None = None):
-    """-> (points, missing, failed, problems); see `fleet_common.collect_units`.
+    """-> (points, missing, failed, problems, units); see `fleet_common.collect_units`.
 
     points : {(process, vdd): {measurement: value}} for corners that returned
              every REQUIRED measurement as a finite number.
@@ -128,22 +137,31 @@ def collect(report: dict, expected: list[tuple[str, float]], deck_sha256: str | 
     failed : points whose klt status is error (etc.) with the diagnostics the
              backend gave.
     problems: report-level issues (duplicate corners, unexpected corners).
+    units  : {expected key: report row} -- the row the assessment grades for
+             every expected point that is in the report with a valid outer
+             identity, failed or measurement-incomplete ones included (the
+             last row of a duplicated key, which is the one `collect_units`
+             selects). `write_corner_logs` exports these rows and no others,
+             so its files come from the very rows the verdict was assessed on.
     """
-    bad_ids, kept = [], []
+    bad_ids, kept, units = [], [], {}
+    wanted = set(expected)
     for c in report.get("corners", []):
         try:
-            corner_key(c["corner_id"])
-            kept.append(c)
+            key = unit_key(c["corner_id"])
         except Exception as e:
             bad_ids.append(f"rejected corner identity: {e}")
+            continue
+        kept.append(c)
+        if key in wanted:
+            units[key] = c
     points, missing, failed, problems = fc.collect_units(
-        dict(report, corners=kept), expected, REQUIRED,
-        lambda cid: (lambda k: (k[0], round(k[1], 4)))(corner_key(cid)),
+        dict(report, corners=kept), expected, REQUIRED, unit_key,
     )
     problems = bad_ids + list(problems)
     if deck_sha256 is not None:
         problems = list(problems) + fc.report_identity_problems(report, deck_sha256)
-    return points, missing, failed, problems
+    return points, missing, failed, problems, units
 
 
 def sweep_consistency(vals: dict) -> list[str]:
@@ -389,7 +407,7 @@ def corner_id_at(process: str, temp_c: int, vdd: float) -> str:
     return f"{process}_{temp_c}c_{vdd:.2f}v"
 
 
-def write_corner_logs(cdir: Path, work: Path, report: dict, points: dict, record: str) -> None:
+def write_corner_logs(cdir: Path, work: Path, units: dict, points: dict, record: str) -> None:
     """Per-PVT-point raw logs in the sim/README.md corner-id grammar.
 
     One fleet unit (process x supply) holds the whole internal -40..125 C
@@ -400,18 +418,20 @@ def write_corner_logs(cdir: Path, work: Path, report: dict, points: dict, record
     sweep, and the sweep-wide box figures), rewritten in the harness's
     `m_<name> = <value>` shape; a point that did not produce all measurements
     gets the harness's INVALID POINT trailer instead, so readers reject it.
+
+    `units` is `collect`'s selected report row per expected key, so every file
+    is named after an expected key (no corner id re-parsed, no supply
+    re-rounded) and a point's logs and deck come from the one row the
+    assessment graded: an unexpected row (a supply the request never asked for,
+    which the two-decimal filename would share) or a superseded duplicate can
+    neither overwrite an expected point's logs nor lend it a deck.
     """
     cdir.mkdir(parents=True, exist_ok=True)
-    for c in report.get("corners", []):
-        try:
-            p, v = corner_key(c["corner_id"])
-        except Exception:
-            continue  # wrong/malformed outer identity: never export suite-readable logs
-        key = (p, round(v, 4))
+    for (p, v), c in units.items():
         art = c.get("artifacts") or {}
         src = work / (art.get("log") or "")
         raw = src.read_text() if art.get("log") and src.exists() else "(no ngspice.log returned)\n"
-        vals = points.get(key)
+        vals = points.get((p, v))
         for t in OUTER_TEMPS_C:
             head = (f"* record-id : {record}\n* klt corner : {c['corner_id']} (status {c.get('status')}); "
                     f"outer-axis point {t} C of the internal -40..125 C sweep\n")
@@ -452,7 +472,8 @@ def main() -> int:
     req = json.loads((work / "request.json").read_text())
     tb = load_tb()
     expected = expected_points(tb)
-    points, missing, failed, problems = collect(report, expected, deck_sha256=fc.sha256_file(work / "body.spice"))
+    points, missing, failed, problems, units = collect(
+        report, expected, deck_sha256=fc.sha256_file(work / "body.spice"))
     verdict = assess(points, missing, failed, problems, tb)
     w = worst(points, verdict["rows"])
     print(f"overall={verdict['overall']} points={len(points)}/{len(expected)} "
@@ -468,7 +489,7 @@ def main() -> int:
     stamp = datetime.strptime(record[:15], "%Y%m%d-%H%M%S").replace(tzinfo=timezone.utc)
 
     cdir = exp_dir / "corners" / record
-    write_corner_logs(cdir, work, report, points, record)
+    write_corner_logs(cdir, work, units, points, record)
     for n in ("request.json", "report.json"):
         shutil.copyfile(work / n, cdir / n)
     hreport.write_device_netlist_snapshot(exp_dir / "netlist-snapshots", record, work / "body.spice")
