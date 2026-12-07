@@ -69,7 +69,7 @@ def report(vals_by_key=None, skip=(), override=None):
 
 
 def run(rep):
-    pts, miss, fail, prob = ti.collect(rep, EXPECTED)
+    pts, miss, fail, prob, _ = ti.collect(rep, EXPECTED)
     return pts, miss, fail, prob, ti.assess(pts, miss, fail, prob, TB)
 
 
@@ -238,16 +238,16 @@ class OuterIdentity(unittest.TestCase):
 
     def test_log_export_skips_bad_ids_and_round_trips_good(self):
         good = report()
-        pts, *_ = ti.collect(good, EXPECTED)
+        pts, _, _, _, units = ti.collect(good, EXPECTED)
         key, bad = self._swap("tt/{v}/125C")
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            ti.write_corner_logs(d / "bad", d, bad, pts, "rec")
+            ti.write_corner_logs(d / "bad", d, ti.collect(bad, EXPECTED)[4], pts, "rec")
             names = {p.name for p in (d / "bad").glob("*.log")}
             self.assertNotIn("tt_125c_2.97v.log", names)
             self.assertNotIn("tt_27c_2.97v.log", names)
             self.assertEqual(len(names), 3 * (len(EXPECTED) - 1))
-            ti.write_corner_logs(d / "good", d, good, pts, "rec")
+            ti.write_corner_logs(d / "good", d, units, pts, "rec")
             self.assertEqual(len(list((d / "good").glob("*.log"))), 3 * len(EXPECTED))
             self.assertIn("m_vref =", (d / "good" / "tt_27c_2.97v.log").read_text())
 
@@ -263,9 +263,10 @@ class OuterIdentity(unittest.TestCase):
             d = Path(d)
             (d / "unit.log").write_text("m_vref = 1.2000000000e+00\n")
             rep = report(override={key: c})
-            pts, *_ = ti.collect(rep, EXPECTED)
+            pts, _, _, _, units = ti.collect(rep, EXPECTED)
             self.assertNotIn(key, pts)
-            ti.write_corner_logs(d / "c", d, rep, pts, "rec")
+            self.assertIn(key, units)  # an identifiable incomplete row is still exported, for its diagnostics
+            ti.write_corner_logs(d / "c", d, units, pts, "rec")
             log = (d / "c" / f"{ti.corner_id_at(key[0], 27, key[1])}.log").read_text()
             samples = analysis.read_corner_logs(d / "c")
         self.assertIn("m_vref = 1.2000000000e+00", log)  # the raw log does carry a number
@@ -281,8 +282,111 @@ class OuterIdentity(unittest.TestCase):
             with self.subTest(cid=fmt), tempfile.TemporaryDirectory() as d:
                 key, rep = self._swap(fmt)
                 rep = {"corners": [c for c in rep["corners"] if c["corner_id"] == fmt.format(v="2.970V")]}
-                ti.write_corner_logs(Path(d) / "c", Path(d), rep, pts, "rec")
+                units = ti.collect(rep, EXPECTED)[4]
+                self.assertEqual(units, {})  # a rejected identity is not an exportable row
+                ti.write_corner_logs(Path(d) / "c", Path(d), units, pts, "rec")
                 self.assertEqual(list((Path(d) / "c").glob("*")), [])
+
+
+class ExportedRows(unittest.TestCase):
+    """The log writer exports the rows the assessment graded -- `collect`'s
+    selected report row per expected key -- never a second walk of the raw
+    report (#646): an unexpected row cannot take over an expected point's
+    files, and a duplicated key's logs and deck come from its one selected row."""
+
+    KEY = ("tt", 3.3)
+
+    def row(self, key, log, deck=None, **kw):
+        """A report row of `key` whose fleet artifacts are `log` / `deck` (work-dir file names)."""
+        c = corner(key, kw.pop("vals", good_vals()), **kw)
+        c["artifacts"] = {"log": log, "deck": deck}
+        return c
+
+    def export(self, rep, files):
+        """`collect` -> `write_corner_logs` -> the suite's replay over `rep`, with
+        `files` (`{name: text}`) written into the fleet work dir first.
+
+        -> (pts, problems, verdict, samples, texts); `texts` is every file written
+        under the record's corners dir, `{name: content}`."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for name, text in files.items():
+                (d / name).write_text(text)
+            pts, miss, fail, prob, units = ti.collect(rep, EXPECTED)
+            verdict = ti.assess(pts, miss, fail, prob, TB)
+            cdir = d / "c"
+            ti.write_corner_logs(cdir, d, units, pts, "rec")
+            samples = analysis.read_corner_logs(cdir)
+            texts = {p.name: p.read_text() for p in sorted(cdir.glob("*"))}
+        return pts, prob, verdict, samples, texts
+
+    def test_unexpected_supply_row_cannot_take_over_the_expected_point(self):
+        # 'tt/3.301V/27C' is not a requested point, and its two-decimal file name is
+        # the expected 3.30 V point's; whichever side of the expected row it lands
+        # on, the 3.30 V files stay the expected row's and keep their numbers
+        key, odd = self.KEY, ("tt", 3.301)
+        files = {"expected.log": "EXPECTED ROW LOG\n", "expected.cir": "EXPECTED DECK",
+                 "odd.log": "UNEXPECTED ROW LOG\n", "odd.cir": "UNEXPECTED DECK"}
+        for where in ("before", "after"):
+            with self.subTest(unexpected_row=where):
+                rep = report(override={key: self.row(key, "expected.log", "expected.cir")})
+                at = [c["corner_id"] for c in rep["corners"]].index("tt/3.300V/27C")
+                rep["corners"].insert(at if where == "before" else at + 1, self.row(odd, "odd.log", "odd.cir"))
+                pts, probs, res, samples, texts = self.export(rep, files)
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertTrue(any("unexpected corner" in p for p in probs), probs)
+                self.assertEqual(pts[key]["vref_27"], 1.2)  # the assessment still grades the expected row
+                self.assertEqual(len(samples), 3 * len(EXPECTED))  # the unexpected row leaves no files ...
+                self.assertFalse([cid for cid, v in samples.items() if not v])  # ... and no point loses its numbers
+                for t in ti.OUTER_TEMPS_C:
+                    name = ti.corner_id_at(key[0], t, key[1])
+                    self.assertIn("* klt corner : tt/3.300V/27C", texts[name + ".log"])
+                    self.assertIn("EXPECTED ROW LOG", texts[name + ".log"])
+                    self.assertNotIn("UNEXPECTED ROW LOG", texts[name + ".log"])
+                    self.assertIn("vref", samples[name])
+                self.assertEqual(texts["tt_27c_3.30v.cir"], "EXPECTED DECK")
+
+    def test_duplicate_key_exports_the_selected_row_and_only_its_deck(self):
+        # `collect_units` grades the later row of a duplicated key; the files come
+        # from that same row, so the earlier row's deck is never lent to its log
+        key = self.KEY
+        first_vals = good_vals(vmid=1.21)
+        for deck_on in ("earlier", "later"):
+            with self.subTest(deck_on=deck_on):
+                rep = report(override={key: self.row(key, "first.log", "first.cir" if deck_on == "earlier" else None,
+                                                      vals=first_vals)})
+                rep["corners"].append(self.row(key, "second.log", "second.cir" if deck_on == "later" else None))
+                files = {"first.log": "FIRST ROW LOG\n", "second.log": "SECOND ROW LOG\n"}
+                files["first.cir" if deck_on == "earlier" else "second.cir"] = deck_on.upper() + " DECK"
+                pts, probs, res, samples, texts = self.export(rep, files)
+                self.assertEqual(res["overall"], "INCOMPLETE")
+                self.assertTrue(any("duplicate corner" in p for p in probs), probs)
+                self.assertEqual(pts[key]["vref_27"], 1.2)  # the later row is the one assessed ...
+                self.assertNotEqual(first_vals["vref_27"], 1.2)
+                for t in ti.OUTER_TEMPS_C:
+                    log = texts[ti.corner_id_at(key[0], t, key[1]) + ".log"]
+                    self.assertIn("SECOND ROW LOG", log)
+                    self.assertNotIn("FIRST ROW LOG", log)
+                self.assertAlmostEqual(samples["tt_27c_3.30v"]["vref"], 1.2, places=9)  # ... and the one exported
+                deck = "tt_27c_3.30v.cir"
+                if deck_on == "earlier":
+                    self.assertNotIn(deck, texts)  # the selected row brought no deck
+                else:
+                    self.assertEqual(texts[deck], "LATER DECK")
+
+    def test_failed_expected_row_still_gets_its_diagnostic_logs(self):
+        key = self.KEY
+        bad = self.row(key, "failed.log", vals={n: None for n in good_vals()}, status="error",
+                       diag=[{"code": "batch_job_failed", "message": "boom"}])
+        pts, _, res, samples, texts = self.export(report(override={key: bad}), {"failed.log": "FAILED ROW LOG\n"})
+        self.assertEqual(res["overall"], "INCOMPLETE")
+        self.assertNotIn(key, pts)
+        self.assertEqual(len(samples), 3 * len(EXPECTED))
+        for t in ti.OUTER_TEMPS_C:
+            name = ti.corner_id_at(key[0], t, key[1])
+            self.assertIn("FAILED ROW LOG", texts[name + ".log"])
+            self.assertIn(ti.INVALID_POINT_MARKER, texts[name + ".log"])
+            self.assertEqual(samples[name], {})
 
 
 class Reconstruct(unittest.TestCase):
@@ -310,7 +414,7 @@ class RecordProvenance(unittest.TestCase):
 
     def record_text(self, dut_path, dut_label=None):
         rep = report()
-        pts, miss, fail, prob = ti.collect(rep, EXPECTED)
+        pts, miss, fail, prob, _ = ti.collect(rep, EXPECTED)
         verdict = ti.assess(pts, miss, fail, prob, TB)
         return ti.build_record("20261122-120000-abc1234", datetime(2026, 11, 22, 12, 0, 0), rep, self.REQ,
                                TB, EXPECTED, pts, miss, fail, prob, verdict, dut_path,
