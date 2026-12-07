@@ -31,6 +31,7 @@ import re
 import shutil
 import subprocess
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 #: ``runner_compatibility`` values `klt sim --backend batch` can report
@@ -548,9 +549,15 @@ def _expected_keys(r: dict) -> list[tuple]:
 
 
 # klt writes a corner id's supply with three decimals (``3.119V``) while a planned rail can carry a
-# fourth (3.1185 V): a reported rail within half a unit of the last written digit names that planned
-# rail, provided exactly one planned rail of the same process and temperature is that close.
-_ID_SUPPLY_HALF_STEP = 0.0005 + 1e-9
+# fourth (3.1185 V). A reported rail names a planned one only when it is exactly that rail's
+# three-decimal rendering (half-up) -- a voltage klt's formatter could never have emitted for the
+# rail (3.3004 V, or 3.118 V for 3.1185 V) stays its own, unexpected key -- and only when exactly one
+# planned rail of the same process and temperature renders that way.
+def _legacy_render(v: float) -> float:
+    return float(Decimal(repr(v)).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP))
+
+
+_ID_SUPPLY_TOL = 1e-9
 
 
 def _unit_key(r: dict):
@@ -565,7 +572,7 @@ def _unit_key(r: dict):
         key = (p, round(s, 4), t)
         if key in expected:
             return key
-        near = [e for e in expected if e[0] == p and e[2] == t and e[1] is not None and abs(e[1] - s) <= _ID_SUPPLY_HALF_STEP]
+        near = [e for e in expected if e[0] == p and e[2] == t and e[1] is not None and abs(_legacy_render(e[1]) - s) <= _ID_SUPPLY_TOL]
         return near[0] if len(near) == 1 else key  # ambiguous or unplanned: stays its own (unexpected) key
 
     return key_of

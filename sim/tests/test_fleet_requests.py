@@ -279,5 +279,31 @@ class Ingest(unittest.TestCase):
         self.assertEqual(key_of("tt/3.119V/85C"), ("tt", 3.119, 85.0))
 
 
+    def test_off_grid_and_wrong_side_of_rounding_are_not_matched(self):
+        """Only a voltage klt's formatter could emit for a planned rail names it: 3.3004 V is not a
+        rendering of 3.3 V, and 3.118 V is the wrong side of the boundary for 3.1185 V (-> 3.119)."""
+        req = {"supply_v": None, "expected_units": [("tt", 3.3, 27.0), ("tt", 3.1185, 27.0)]}
+        key_of = fc._unit_key(req)
+        self.assertEqual(key_of("tt/3.3004V/27C"), ("tt", 3.3004, 27.0))
+        self.assertEqual(key_of("tt/3.300V/27C"), ("tt", 3.3, 27.0))
+        self.assertEqual(key_of("tt/3.118V/27C"), ("tt", 3.118, 27.0))
+        self.assertEqual(key_of("tt/3.119V/27C"), ("tt", 3.1185, 27.0))
+        self.assertEqual(key_of("tt/3.1185V/27C"), ("tt", 3.1185, 27.0))
+
+    def test_off_grid_reported_rail_is_unexpected_end_to_end(self):
+        tb, net = load("smoke-bias")
+        tb["supply_tolerance"] = 0.055
+        inc = Path(self._td.name) / "design.ngspice"
+        inc.write_text("* stub pdk\n")
+        plan, _ = mk.build_plan("smoke-bias", tb, design_include=inc, dut=inc, tb_netlist=net, dut_rel="x",
+                                submitting_klt_version="0.7.0")
+        rep = klt_report(tb, plan)
+        cs = rep["corners"]
+        victim = next(c for c in cs if c["corner_id"].startswith("tt/3.119V/"))
+        victim["corner_id"] = victim["corner_id"].replace("3.119V", "3.118V")
+        res, problems = fc.generic_point_results(tb, plan, rep)
+        self.assertNotEqual({r.status for r in res}, {"ok"})
+
+
 if __name__ == "__main__":
     unittest.main()
