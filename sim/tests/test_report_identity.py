@@ -161,23 +161,23 @@ class TcIngest(unittest.TestCase):
         ok = copy.deepcopy(base)
         ok["environment"] = {"netlist_sha256": GOOD}
         ok["provenance"] = {"input": {"content_hash": "sha256:" + GOOD}}
-        _, _, _, probs = ti.collect(ok, ttc.EXPECTED, deck_sha256=GOOD)
+        _, _, _, probs, _ = ti.collect(ok, ttc.EXPECTED, deck_sha256=GOOD)
         self.assertEqual(probs, [])
-        _, _, _, probs = ti.collect(ok, ttc.EXPECTED, deck_sha256=OTHER)
+        _, _, _, probs, _ = ti.collect(ok, ttc.EXPECTED, deck_sha256=OTHER)
         self.assertTrue(has(probs, "different deck"))
         for label, mut, want in _tamper_cases():
             r = copy.deepcopy(ok)
             mut(r, GOOD)
-            pts, miss, fail, probs = ti.collect(r, ttc.EXPECTED, deck_sha256=GOOD)
+            pts, miss, fail, probs, _ = ti.collect(r, ttc.EXPECTED, deck_sha256=GOOD)
             self.assertTrue(has(probs, want), (label, probs))
             self.assertEqual(ti.assess(pts, miss, fail, probs, ttc.TB)["overall"], "INCOMPLETE", label)
 
     def test_no_report_identity_is_not_checked_without_a_deck(self):
         # library callers that pass no deck keep the old signature behaviour
-        _, _, _, probs = ti.collect(ttc.report(), ttc.EXPECTED)
+        _, _, _, probs, _ = ti.collect(ttc.report(), ttc.EXPECTED)
         self.assertEqual(probs, [])
         # ... the CLI always passes the frozen body.spice hash, so missing identity is rejected there
-        _, _, _, probs = ti.collect(ttc.report(), ttc.EXPECTED, deck_sha256=GOOD)
+        _, _, _, probs, _ = ti.collect(ttc.report(), ttc.EXPECTED, deck_sha256=GOOD)
         self.assertTrue(has(probs, "no root-input identity"))
 
 
