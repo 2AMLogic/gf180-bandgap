@@ -547,13 +547,26 @@ def _expected_keys(r: dict) -> list[tuple]:
     return [(p, None if (s is None and sup is None) else round(sup if s is None else s, 4), t) for p, s, t in r["expected_units"]]
 
 
+# klt writes a corner id's supply with three decimals (``3.119V``) while a planned rail can carry a
+# fourth (3.1185 V): a reported rail within half a unit of the last written digit names that planned
+# rail, provided exactly one planned rail of the same process and temperature is that close.
+_ID_SUPPLY_HALF_STEP = 0.0005 + 1e-9
+
+
 def _unit_key(r: dict):
     sup = r.get("supply_v")
+    expected = set(_expected_keys(r))
 
     def key_of(cid: str):
         p, s, t = parse_klt_corner_id(cid)
         s = sup if s is None else s
-        return (p, None if s is None else round(s, 4), t)
+        if s is None:
+            return (p, None, t)
+        key = (p, round(s, 4), t)
+        if key in expected:
+            return key
+        near = [e for e in expected if e[0] == p and e[2] == t and e[1] is not None and abs(e[1] - s) <= _ID_SUPPLY_HALF_STEP]
+        return near[0] if len(near) == 1 else key  # ambiguous or unplanned: stays its own (unexpected) key
 
     return key_of
 

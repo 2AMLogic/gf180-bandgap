@@ -250,6 +250,34 @@ class Ingest(unittest.TestCase):
     def test_supplied_plan_maps_its_grid_and_values(self):
         self.check_grid("smoke-bias", 9 * 3 * 3, {2.97, 3.3, 3.63})
 
+    def test_legacy_three_decimal_rails_match_a_four_decimal_plan(self):
+        """klt writes ``3.119V`` for a planned 3.1185 V rail: that is the same unit, not an unexpected
+        corner plus an absent one (the checked-in grids are exactly representable at three decimals)."""
+        tb, net = load("smoke-bias")
+        tb["supply_tolerance"] = 0.055
+        inc = Path(self._td.name) / "design.ngspice"
+        inc.write_text("* stub pdk\n")
+        plan, _ = mk.build_plan("smoke-bias", tb, design_include=inc, dut=inc, tb_netlist=net, dut_rel="x",
+                                submitting_klt_version="0.7.0")
+        rails = {s for _, s, _ in plan["requests"][0]["expected_units"]}
+        self.assertTrue(any(abs(s * 1000 - round(s * 1000)) > 1e-6 for s in rails), rails)
+        res, problems = fc.generic_point_results(tb, plan, klt_report(tb, plan))
+        self.assertEqual(problems, [])
+        self.assertEqual({r.status for r in res}, {"ok"})
+        self.assertEqual(len(res), 81)
+
+    def test_ambiguous_legacy_rail_is_not_matched(self):
+        """Two planned rails both within rounding of one written rail: neither is guessed."""
+        req = {"supply_v": None, "expected_units": [("tt", 3.1185, 27.0), ("tt", 3.1189, 27.0)]}
+        key_of = fc._unit_key(req)
+        self.assertEqual(key_of("tt/3.119V/27C"), ("tt", 3.119, 27.0))
+        self.assertEqual(key_of("tt/3.1185V/27C"), ("tt", 3.1185, 27.0))  # exact still matches
+        # one planned rail within rounding, another process / temperature is never borrowed
+        req = {"supply_v": None, "expected_units": [("tt", 3.1185, 27.0), ("ss", 3.1189, 27.0)]}
+        key_of = fc._unit_key(req)
+        self.assertEqual(key_of("tt/3.119V/27C"), ("tt", 3.1185, 27.0))
+        self.assertEqual(key_of("tt/3.119V/85C"), ("tt", 3.119, 85.0))
+
 
 if __name__ == "__main__":
     unittest.main()
