@@ -252,19 +252,23 @@ class Ingest(unittest.TestCase):
 
     def test_legacy_three_decimal_rails_match_a_four_decimal_plan(self):
         """klt writes ``3.119V`` for a planned 3.1185 V rail: that is the same unit, not an unexpected
-        corner plus an absent one (the checked-in grids are exactly representable at three decimals)."""
-        tb, net = load("smoke-bias")
-        tb["supply_tolerance"] = 0.055
-        inc = Path(self._td.name) / "design.ngspice"
-        inc.write_text("* stub pdk\n")
-        plan, _ = mk.build_plan("smoke-bias", tb, design_include=inc, dut=inc, tb_netlist=net, dut_rel="x",
-                                submitting_klt_version="0.7.0")
-        rails = {s for _, s, _ in plan["requests"][0]["expected_units"]}
-        self.assertTrue(any(abs(s * 1000 - round(s * 1000)) > 1e-6 for s in rails), rails)
-        res, problems = fc.generic_point_results(tb, plan, klt_report(tb, plan))
-        self.assertEqual(problems, [])
-        self.assertEqual({r.status for r in res}, {"ok"})
-        self.assertEqual(len(res), 81)
+        corner plus an absent one (the checked-in grids are exactly representable at three decimals).
+        0.055 is a tolerance where half-up and ``.3f`` agree on every rail; 0.015 is the smallest where
+        they do not (the binary float 3.2670... is below the tie, so ``.3f`` rounds it down)."""
+        for tol in (0.055, 0.015):
+            with self.subTest(supply_tolerance=tol):
+                tb, net = load("smoke-bias")
+                tb["supply_tolerance"] = tol
+                inc = Path(self._td.name) / "design.ngspice"
+                inc.write_text("* stub pdk\n")
+                plan, _ = mk.build_plan("smoke-bias", tb, design_include=inc, dut=inc, tb_netlist=net, dut_rel="x",
+                                        submitting_klt_version="0.7.0")
+                rails = {s for _, s, _ in plan["requests"][0]["expected_units"]}
+                self.assertTrue(any(abs(s * 1000 - round(s * 1000)) > 1e-6 for s in rails), rails)
+                res, problems = fc.generic_point_results(tb, plan, klt_report(tb, plan))
+                self.assertEqual(problems, [])
+                self.assertEqual({r.status for r in res}, {"ok"})
+                self.assertEqual(len(res), 81)
 
     def test_ambiguous_legacy_rail_is_not_matched(self):
         """Two planned rails both within rounding of one written rail: neither is guessed."""

@@ -31,7 +31,6 @@ import re
 import shutil
 import subprocess
 from datetime import datetime, timezone
-from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 #: ``runner_compatibility`` values `klt sim --backend batch` can report
@@ -550,11 +549,11 @@ def _expected_keys(r: dict) -> list[tuple]:
 
 # klt writes a corner id's supply with three decimals (``3.119V``) while a planned rail can carry a
 # fourth (3.1185 V). A reported rail names a planned one only when it is exactly that rail's
-# three-decimal rendering (half-up) -- a voltage klt's formatter could never have emitted for the
+# three-decimal rendering (``format(v, '.3f')``, the formatter klt uses) -- a voltage klt's formatter could never have emitted for the
 # rail (3.3004 V, or 3.118 V for 3.1185 V) stays its own, unexpected key -- and only when exactly one
 # planned rail of the same process and temperature renders that way.
 def _legacy_render(v: float) -> float:
-    return float(Decimal(repr(v)).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP))
+    return float(format(v, ".3f"))
 
 
 _ID_SUPPLY_TOL = 1e-9
