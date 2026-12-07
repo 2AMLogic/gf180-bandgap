@@ -40,6 +40,49 @@ def load(bench):
     return tb, SIM / bench / "testbench" / tb["netlist"]
 
 
+def build(bench, d):
+    """``(tb, plan, files)`` of a generic bench, on a stub PDK include under ``d``."""
+    inc = Path(d) / "design.ngspice"
+    inc.write_text("* stub pdk\n")
+    tb, net = load(bench)
+    plan, files = mk.build_plan(bench, tb, design_include=inc, dut=inc, tb_netlist=net, dut_rel="x",
+                                submitting_klt_version="0.7.0")
+    return tb, plan, files
+
+
+def klt_report(tb, plan, *, drop=None, status=None, null=None, spell=None, deck="match", value=None):
+    """A synthesized klt report of the plan's ``run`` request: every expected unit is a ``pass``
+    corner (``status`` overrides by corner id, ``drop`` removes one) with finite measurements
+    (``null`` blanks the first one of its corner). ``spell`` re-spells that corner id the other
+    parseable way klt formats a temperature (``ff/novdd/-40.0C``). ``deck`` is what the report's
+    root-input identity names: the plan's frozen deck (``"match"``), another deck (``"other"``) or
+    nothing (``None``). ``value(i, j)`` is unit ``i``'s measurement ``j`` (0.7)."""
+    entry = plan["requests"][0]
+    names = list(tb["measure"])
+    if value is None:
+        def value(i, j):
+            return 0.7
+    corners = []
+    for i, (p, s, t) in enumerate(entry["expected_units"]):
+        head = f"{p}/{'novdd' if s is None else f'{s:.3f}V'}"
+        cid = f"{head}/{t:g}C"
+        if cid == spell:
+            cid = f"{head}/{t:.1f}C"
+        if cid == drop:
+            continue
+        ms = [{"name": n, "value": value(i, j)} for j, n in enumerate(names)]
+        if cid == null:
+            ms[0]["value"] = None
+        corners.append({"corner_id": cid, "status": (status or {}).get(cid, "pass"), "measurements": ms,
+                        "diagnostics": []})
+    env = {"remote": REMOTE}
+    if deck == "match":
+        env["netlist_sha256"] = entry["deck_sha256"]
+    elif deck == "other":
+        env["netlist_sha256"] = fc.sha256_bytes(b"another deck")
+    return {"corners": corners, "environment": env, "provenance": {"klt_version": "0.7.0"}}
+
+
 class Classify(unittest.TestCase):
     def test_every_uncovered_bench_is_classified(self):
         for bench, want in UNCOVERED.items():
@@ -60,12 +103,7 @@ class Classify(unittest.TestCase):
 
 class Request(unittest.TestCase):
     def plan(self, bench, d):
-        inc = Path(d) / "design.ngspice"
-        inc.write_text("* stub pdk\n")
-        tb, net = load(bench)
-        plan, files = mk.build_plan(bench, tb, design_include=inc, dut=inc, tb_netlist=net, dut_rel="x",
-                                    submitting_klt_version="0.7.0")
-        return tb, plan, files
+        return build(bench, d)
 
     def test_smoke_bias_request_comes_from_tb_json(self):
         with tempfile.TemporaryDirectory() as d:
@@ -96,25 +134,11 @@ class Ingest(unittest.TestCase):
     def setUp(self):
         self._td = tempfile.TemporaryDirectory()
         self.addCleanup(self._td.cleanup)
-        inc = Path(self._td.name) / "design.ngspice"
-        inc.write_text("* stub\n")
-        self.tb, net = load("device-mos-vth")
-        self.plan, _ = mk.build_plan("device-mos-vth", self.tb, design_include=inc, dut=inc, tb_netlist=net,
-                                     dut_rel="x", submitting_klt_version="0.7.0")
+        self.tb, self.plan, _ = build("device-mos-vth", self._td.name)
         self.names = list(self.tb["measure"])
 
-    def report(self, drop=None, status=None, nan=None):
-        corners = []
-        for p, _s, t in self.plan["requests"][0]["expected_units"]:
-            cid = f"{p}/novdd/{t:g}C"
-            if cid == drop:
-                continue
-            ms = [{"name": n, "value": 0.7} for n in self.names]
-            if cid == nan:
-                ms[0]["value"] = None
-            corners.append({"corner_id": cid, "status": (status or {}).get(cid, "pass"), "measurements": ms,
-                            "diagnostics": []})
-        return {"corners": corners, "environment": {"remote": REMOTE}, "provenance": {"klt_version": "0.7.0"}}
+    def report(self, **kw):
+        return klt_report(self.tb, self.plan, **kw)
 
     def test_complete_report_is_all_ok(self):
         res, problems = fc.generic_point_results(self.tb, self.plan, self.report())
@@ -133,12 +157,46 @@ class Ingest(unittest.TestCase):
 
     def test_failed_corner_and_missing_measurement(self):
         res, _ = fc.generic_point_results(self.tb, self.plan, self.report(status={"tt/novdd/27C": "error"},
-                                                                          nan="ff/novdd/-40C"))
+                                                                          null="ff/novdd/-40C"))
         by = {(r.point.corner.name, r.point.temp_c): r for r in res}
         self.assertEqual(by[("tt", 27.0)].status, "error")
         self.assertEqual(by[("ff", -40.0)].status, "failed")
         self.assertEqual(by[("ff", -40.0)].missing, [self.names[0]])
         self.assertEqual(sum(r.status != "ok" for r in res), 2)
+
+    def test_alternative_corner_spelling_keeps_the_partial_result(self):
+        res, problems = fc.generic_point_results(self.tb, self.plan, self.report(spell="ff/novdd/-40C",
+                                                                                null="ff/novdd/-40.0C"))
+        self.assertEqual(problems, [])
+        bad = [r for r in res if r.status != "ok"]
+        self.assertEqual([(r.point.corner.name, r.point.temp_c, r.status) for r in bad], [("ff", -40.0, "failed")])
+        self.assertEqual(bad[0].missing, [self.names[0]])
+        self.assertEqual(bad[0].measurements, {n: 0.7 for n in self.names[1:]})
+        self.assertIn("ff/novdd/-40C", bad[0].message)
+
+    def test_alternative_corner_spelling_maps_the_klt_status(self):
+        res, _ = fc.generic_point_results(self.tb, self.plan, self.report(spell="ff/novdd/-40C",
+                                                                         status={"ff/novdd/-40.0C": "error"}))
+        self.assertEqual([(r.point.corner.name, r.point.temp_c, r.status) for r in res if r.status != "ok"],
+                         [("ff", -40.0, "error")])
+
+    def assert_every_point_downgraded(self, rep, needle):
+        """Every otherwise-valid point is ``failed`` (never PASS), keeps its measurements for
+        investigation, and its message names the defect and the fleet job."""
+        res, problems = fc.generic_point_results(self.tb, self.plan, rep)
+        self.assertEqual(len(res), 15)
+        self.assertTrue(any(needle in p for p in problems), problems)
+        for r in res:
+            self.assertEqual(r.status, "failed", r.message)
+            self.assertIn(needle, r.message)
+            self.assertIn("job-424", r.message)
+            self.assertEqual(r.measurements, {n: 0.7 for n in self.names})
+
+    def test_mismatched_deck_identity_downgrades_every_point(self):
+        self.assert_every_point_downgraded(self.report(deck="other"), "different deck")
+
+    def test_missing_root_input_identity_downgrades_every_point(self):
+        self.assert_every_point_downgraded(self.report(deck=None), "no root-input identity")
 
     def test_runner_incompatibility_downgrades_every_point(self):
         rep = self.report()
@@ -147,11 +205,50 @@ class Ingest(unittest.TestCase):
         self.assertTrue(problems)
         self.assertTrue(all(r.status == "failed" and "job-424" in r.message for r in res))
 
+    def test_local_run_is_not_evidence(self):
+        rep = self.report()
+        del rep["environment"]["remote"]
+        res, problems = fc.generic_point_results(self.tb, self.plan, rep)
+        self.assertEqual(problems, ["run: report has no environment.remote: not a fleet run"])
+        self.assertTrue(all(r.status == "failed" and "fleet job unknown" in r.message for r in res))
+
     def test_no_report_is_all_error_never_dropped(self):
         res, problems = fc.generic_point_results(self.tb, self.plan, None)
         self.assertEqual(len(res), 15)
         self.assertTrue(all(r.status == "error" for r in res))
-        self.assertTrue(problems)
+        self.assertEqual(problems, ["request 'run': no report.json (batch submit failed or result not fetched)"])
+        self.assertTrue(all(r.message.startswith("[fleet job unknown] corner ") and "/novdd/" in r.message
+                            for r in res))
+
+    def check_grid(self, bench, n_units, supplies):
+        """The report lists its corners in reverse plan order with values distinct per unit and
+        per measurement: the results must come back in plan order, each carrying its own corner's
+        grid point (the nominal supply for a supply-less unit) and values."""
+        tb, plan, _ = build(bench, self._td.name)
+        names = list(tb["measure"])
+
+        def value(i, j):
+            return float(i * 100 + j + 1)
+
+        rep = klt_report(tb, plan, value=value)
+        rep["corners"].reverse()
+        res, problems = fc.generic_point_results(tb, plan, rep)
+        self.assertEqual(problems, [])
+        self.assertEqual(len(res), n_units)
+        self.assertEqual([(r.point.corner.name, r.point.temp_c, r.point.vdd) for r in res],
+                         [(p, t, tb["nominal_supply_v"] if s is None else s)
+                          for p, s, t in plan["requests"][0]["expected_units"]])
+        self.assertEqual([r.point.index for r in res], list(range(n_units)))
+        self.assertEqual({r.point.vdd for r in res}, supplies)
+        for i, r in enumerate(res):
+            self.assertEqual(r.status, "ok", r.message)
+            self.assertEqual(r.measurements, {n: value(i, j) for j, n in enumerate(names)})
+
+    def test_no_supply_plan_maps_its_grid_and_values(self):
+        self.check_grid("device-mos-vth", 5 * 3, {3.3})
+
+    def test_supplied_plan_maps_its_grid_and_values(self):
+        self.check_grid("smoke-bias", 9 * 3 * 3, {2.97, 3.3, 3.63})
 
 
 if __name__ == "__main__":

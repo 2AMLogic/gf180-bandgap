@@ -373,7 +373,9 @@ ngspice script around it, and every `measure` entry a plain vector expression
 from `tb.json` + `harness/corners.py`; a bench without a `vsup` source has no
 supply axis. `fleet_common.generic_point_results()` maps the returned report
 back to `PointResult`s, so `report.py` is unchanged. A missing, failed or
-runner-incompatible unit is a `failed`/`error` point whose message names the
+runner-incompatible unit -- or any unit of a report that cannot be bound to the
+frozen deck (`environment.netlist_sha256`, the #293 rule the spec and load
+ingestors already apply) -- is a `failed`/`error` point whose message names the
 corner and the fleet job id; it is never omitted and never re-run locally.
 
 | Bench | Fleet path | Reason |
