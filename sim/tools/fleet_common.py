@@ -434,10 +434,15 @@ def generic_point_results(tb: dict, plan: dict, report: dict | None, request: st
     whose klt execution cannot be trusted is ``status="error"`` / ``"failed"``,
     one lacking a finite measurement is ``"failed"`` with ``missing`` set, and
     every non-ok message names the corner and the fleet job id. Report-level
-    problems (no report, duplicate/unexpected ids, runner incompatibility,
-    version mismatch) are returned too and downgrade every otherwise-ok point to
-    ``"failed"``: evidence ends INCOMPLETE, never PASS. Nothing here runs a
-    simulation, so there is no local fallback.
+    problems (no report, duplicate/unexpected ids, deck identity, runner
+    incompatibility, version mismatch) are returned too and downgrade every
+    otherwise-ok point to ``"failed"``: evidence ends INCOMPLETE, never PASS.
+    Nothing here runs a simulation, so there is no local fallback.
+
+    The report is read by :func:`collect_request` -- the same provenance, deck
+    identity and completeness rules, and the same parsed-corner lookup, as the
+    spec and load ingestors (#644). This adapter only maps its lists onto
+    ``PointResult``s; it validates nothing of its own.
     """
     from harness import corners as hc
     from harness.runner import PointResult
@@ -445,38 +450,26 @@ def generic_point_results(tb: dict, plan: dict, report: dict | None, request: st
     entry = next(r for r in plan["requests"] if r["name"] == request)
     required = list(entry["measurements"])
     by_name = {c.name: c for c in hc.resolve_corners(tb["corners"])}
-
-    def key(p, s, t):
-        return (p, None if s is None else round(float(s), 3), float(t))
-
-    expected = [key(*u) for u in entry["expected_units"]]
+    points, missing, failed, problems, corners_of = collect_request(plan, entry, report)
     if report is None:
-        points, missing, failed, problems = {}, [(k, "absent from report") for k in expected], [], [
-            f"request {request!r}: no report.json (batch submit failed or result not fetched)"]
-        job = "unknown"
-    else:
-        job = remote_job_id(report)
-        points, missing, failed, problems = collect_units(
-            report, expected, required, lambda cid: key(*parse_klt_corner_id(cid)))
-        problems = problems + provenance_problems(report, plan)
-    miss, fail = dict(missing), dict(failed)
-    status_of = {c.get("corner_id"): c.get("status") for c in (report or {}).get("corners", [])}
+        problems = [f"request {request!r}: no report.json (batch submit failed or result not fetched)"]
+    miss = {k[1:]: why for k, why in missing}
+    fail = {k[1:]: why for k, why in failed}
+    job = remote_job_id(report) if report is not None else "unknown"
     out = []
-    for i, k in enumerate(expected):
+    for i, k in enumerate(_expected_keys(entry)):
         process, supply, temp = k
         label = f"{process}/{'novdd' if supply is None else f'{supply:.3f}V'}/{temp:g}C"
         pt = hc.PvtPoint(by_name[process], temp, tb["nominal_supply_v"] if supply is None else supply, index=i)
         tag = f"[fleet job {job}] corner {label}"
+        corner = corners_of.get((request, k), {})
         if k in fail:
-            st = "error" if status_of.get(label) == "error" else "failed"
+            st = "error" if corner.get("status") == "error" else "failed"
             out.append(PointResult(pt, st, message=f"{tag}: {fail[k]}", diagnostic=fail[k]))
         elif k in miss:
-            absent = miss[k] == "absent from report"
-            vals = {}
-            if not absent:
-                c = next((c for c in report["corners"] if c.get("corner_id") == label), {})
-                vals = {m["name"]: m["value"] for m in c.get("measurements", []) if is_finite_number(m.get("value"))}
-            out.append(PointResult(pt, "error" if absent else "failed", measurements=vals,
+            vals = {m["name"]: m["value"] for m in corner.get("measurements", [])
+                    if is_finite_number(m.get("value"))}
+            out.append(PointResult(pt, "error" if not corner else "failed", measurements=vals,
                                    missing=[n for n in required if n not in vals], message=f"{tag}: {miss[k]}"))
         elif problems:
             out.append(PointResult(pt, "failed", measurements=points[k],
@@ -554,13 +547,32 @@ def _expected_keys(r: dict) -> list[tuple]:
     return [(p, None if (s is None and sup is None) else round(sup if s is None else s, 4), t) for p, s, t in r["expected_units"]]
 
 
+# klt writes a corner id's supply with three decimals (``3.119V``) while a planned rail can carry a
+# fourth (3.1185 V). A reported rail names a planned one only when it is exactly that rail's
+# three-decimal rendering (``format(v, '.3f')``, the formatter klt uses) -- a voltage klt's formatter could never have emitted for the
+# rail (3.3004 V, or 3.118 V for 3.1185 V) stays its own, unexpected key -- and only when exactly one
+# planned rail of the same process and temperature renders that way.
+def _legacy_render(v: float) -> float:
+    return float(format(v, ".3f"))
+
+
+_ID_SUPPLY_TOL = 1e-9
+
+
 def _unit_key(r: dict):
     sup = r.get("supply_v")
+    expected = set(_expected_keys(r))
 
     def key_of(cid: str):
         p, s, t = parse_klt_corner_id(cid)
         s = sup if s is None else s
-        return (p, None if s is None else round(s, 4), t)
+        if s is None:
+            return (p, None, t)
+        key = (p, round(s, 4), t)
+        if key in expected:
+            return key
+        near = [e for e in expected if e[0] == p and e[2] == t and e[1] is not None and abs(_legacy_render(e[1]) - s) <= _ID_SUPPLY_TOL]
+        return near[0] if len(near) == 1 else key  # ambiguous or unplanned: stays its own (unexpected) key
 
     return key_of
 
@@ -569,7 +581,8 @@ def collect_request(plan: dict, req: dict, rep: dict | None, *, require_remote: 
     """Collect one planned request's report into an ingestor's result lists.
 
     The per-request half of every deterministic-corner ingestor's ``assess``
-    (`fleet_ingest.assess_bench`, `load_ingest.assess`), so a provenance or
+    (`fleet_ingest.assess_bench`, `load_ingest.assess`) and of the generic bench
+    adapter (:func:`generic_point_results`), so a provenance, deck-identity or
     completeness change is made once. ``req`` is the plan's request entry,
     ``rep`` its parsed ``report.json`` -- or None when none came back.
 
