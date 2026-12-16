@@ -9,6 +9,14 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ## Entries
 
+### 2026-12-16
+
+- **PR #654**: chore(loom): resync installed Loom to v0.20.136
+
+### 2026-12-13
+
+- **PR #653**: chore(loom): resync installed Loom to v0.20.125
+
 ### 2026-12-08
 
 - **PR #651**: chore(loom): resync installed Loom to v0.20.112
@@ -297,69 +305,4 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 - **PR #359**: feat(signoff): attest T1 items 9 and 10 with klt --attest
 - **Issue #356** (closed): T1 items 9 and 10: bump the klt pin and attest with tool-produced envelopes (items 1 and 2 after #204)
-
-### 2026-10-16
-
-- **PR #346**: sim: ingest iq fleet runs into a gated record via fleet_ingest
-- **PR #345**: sim: final-DUT fleet evidence for TC, MC, PSRR, line regulation and startup; iq pending
-- **PR #343**: Bump Repo Skills 0.24.1 -> 0.24.3
-- **Issue #344** (closed): sim: add an iq fleet ingestion adapter (record + verdict) for the batch-fleet iq run
-
-### 2026-10-15
-
-- **PR #337**: Bump Repo Skills 0.19.5 -> 0.24.1
-
-### 2026-10-14
-
-- **PR #244**: docs: remove stale hard-coded harness unit-test count
-- **Issue #243** (closed): docs: remove stale hard-coded harness unit-test count (40 vs 256)
-
-### 2026-10-10
-
-- **PR #327**: layout: parse m2m3 probe resistors by model and position, not R$ prefix (#303)
-- **PR #325**: sim: validate interpolation series shape and reject backward sweep axes
-- **PR #323**: sim: reject ambiguous duplicate DC table columns
-- **PR #321**: sim: reserve device evidence IDs and prevent artifact overwrite
-- **PR #320**: sim: reject non-finite DC-sweep data and interpolation inputs
-- **PR #316**: ci: test the documented Python 3.9 floor and pin volare (#309)
-- **PR #318**: tests: unit-cover mk_extracted_dut.py (#315)
-- **Issue #329** (closed): Guard telemetry: unresolved worktree variables block scoped evidence writes
-- **Issue #303** (closed): Build/runtime failure on main: m2m3_stack_probe netlist test depends on klt netlist device-line format
-- **Issue #324** (closed): sim: validate interpolation series shape and reject backward sweep axes
-- **Issue #322** (closed): sim: reject ambiguous duplicate DC table columns
-- **Issue #319** (closed): sim: reserve device evidence IDs and prevent artifact overwrite
-- **Issue #317** (closed): sim: reject non-finite DC-sweep data and interpolation inputs
-- **Issue #309** (closed): ci: test the documented Python 3.9 floor and pin volare in sim-pdk.yml
-- **Issue #315** (closed): tests: unit-cover mk_extracted_dut.py (post-layout netlist transforms have no tests)
-- **PR #312**: sim: reject duplicate waveform columns before deriving verdicts
-- **PR #311**: sim: validate Monte Carlo process and mismatch seed components (#291)
-- **PR #310**: docs: guard-compatible evidence copies and assignment-chain reproduction
-- **PR #307**: sim: classify reduced corner-set suite runs as diagnostic subsets
-- **PR #305**: sim tools: consolidate evidence-minting scaffolding into fleet_common
-- **PR #304**: ci: make check:ci match the CI gate (manifest check in lint.sh) (#302)
-- **PR #299**: sim: validate standalone TC outer corner identity (#298)
-- **Issue #294** (closed): sim: reject duplicate waveform columns before deriving verdicts
-- **Issue #291** (closed): sim: validate Monte Carlo process and mismatch seed components
-- **Issue #281** (closed): docs: document guard-compatible evidence copies and assignment-chain reproduction
-- **Issue #288** (closed): sim: classify reduced corner-set suite runs as diagnostic subsets
-- **Issue #301** (closed): sim tools: consolidate duplicated evidence-minting scaffolding into fleet_common
-- **Issue #302** (closed): ci: make npm run check:ci actually match the CI gate (manifest check, duplicate script)
-- **Issue #298** (closed): sim: validate standalone TC outer temperature before corner aggregation
-- **PR #297**: sim: validate the complete PSRR AC frequency axis before accepting fleet evidence
-- **PR #295**: sim: bind returned fleet reports to frozen deck identities (#293)
-- **PR #292**: sim: reject ambiguous duplicate measurement names in fleet reports
-- **PR #289**: sim: refuse rejected fleet provenance from becoming suite-valid logs (#284)
-- **PR #287**: sim: fail closed on corner status and error diagnostics in fleet ingest (#283)
-- **PR #286**: sim: verify frozen request JSON hashes during fleet ingestion (#282)
-- **Issue #296** (closed): sim: validate the complete PSRR frequency axis before accepting fleet evidence
-- **Issue #293** (closed): sim: bind returned fleet reports to frozen deck identities
-- **Issue #290** (closed): sim: reject ambiguous duplicate measurement names in fleet reports
-- **Issue #284** (closed): sim: prevent rejected fleet provenance from becoming suite-valid logs
-- **Issue #283** (closed): sim: validate fleet corner execution status and error diagnostics
-- **Issue #282** (closed): sim: verify frozen request JSON hashes during fleet ingestion
-
-### 2026-10-10
-
-- **PR #280**: sim: fleet request + ingestion for output-noise (#268)
-- **Issue #268** (closed): sim: add fleet request and ingestion support for output-noise
 
