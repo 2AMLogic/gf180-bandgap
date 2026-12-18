@@ -2,6 +2,11 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-17
+
+- **PR #359**: feat(signoff): attest T1 items 9 and 10 with klt --attest
+- **Issue #356** (closed): T1 items 9 and 10: bump the klt pin and attest with tool-produced envelopes (items 1 and 2 after #204)
+
 ### 2026-10-16
 
 - **PR #346**: sim: ingest iq fleet runs into a gated record via fleet_ingest
