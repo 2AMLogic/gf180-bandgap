@@ -132,8 +132,6 @@ Direction, each with the question that has to be answered first.
   disposition and on the diagnostic/reference reruns. #211, #203, #204 and every T1 item issue wait on it.
 - **#94, #202**: tracking epics, parked on #203 and on their open children.
 - **#87**: answered only by #204's regenerated layout.
-- **#353**: removing `layout/netlist/verify_mim_routing.py` is parked; the coverage audit found no replacement
-  for its negative checks, and the choice between a GDS-fixture test and keeping it on demand is the operator's.
 - **PR #313** (closes #308): held until #204 lands; it carries `loom:changes-requested` and a CI failure.
 - **PR #198** (Renovate config): open since 2026-09-21 with no review label.
 - **#214**: no Python interpreter in the auditor runtime; a host capability request, not repository work.
