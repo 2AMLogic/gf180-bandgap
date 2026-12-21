@@ -43,6 +43,7 @@ layout/
   drc/
     run_drc.py        reproducible klt drc invocation -> committed report
     fixtures/trivial_poly_res/   DRC bring-up proof fixture (#15)
+    fixtures/mim_routing/        MiM top-plate routing geometry fixture + test (#353)
     reports/
       bandgap_top/         <record-id>.drc.{json,txt}
       trivial_poly_res/    <record-id>.drc.{json,txt}
@@ -342,9 +343,13 @@ The MiM cap's **top** plate now resolves to the real `fb` net directly
 ([#88](https://github.com/2AMLogic/gf180-bandgap/issues/88) — its `Via4`
 lands inside the recognised top plate, no longer on the `FuseTop` tab #82
 tracked), so `klt lvs`'s `match` verdict itself is the proof, the same as
-for the bottom plate. `layout/netlist/verify_mim_routing.py`
-([#17](https://github.com/2AMLogic/gf180-bandgap/issues/17)) is kept as a
-cheap regression guard rather than the primary proof it used to be.
+for the bottom plate. The layer-inspection diagnostic that used to be the
+primary proof, `layout/netlist/verify_mim_routing.py`
+([#17](https://github.com/2AMLogic/gf180-bandgap/issues/17)), was retired in
+[#353](https://github.com/2AMLogic/gf180-bandgap/issues/353). Its geometry
+checks are now exercised on synthetic GDS by
+[the `mim_routing` fixture](#the-mim_routing-geometry-fixture-353), which
+does not read this layout.
 
 ## How the layout is built
 
@@ -1045,3 +1050,37 @@ uv run --with klayout python3 -m unittest \
 
 Committed reports: `layout/drc/reports/m2m3_stack_probe/` (DRC) and
 `layout/lvs/reports/m2m3_stack_probe/` (extraction).
+
+## The `mim_routing` geometry fixture (#353)
+
+The third fixture replaces the retired on-demand diagnostic
+`layout/netlist/verify_mim_routing.py` (history in
+[`netlist/README.md`](netlist/README.md)). That script's predicate asks
+whether the `Via4` leaving a MiM capacitor's top plate is physically on the
+plate the deck recognises (`FuseTop & CAP_MK & MIM_L_MK`). It now lives in
+`layout/drc/fixtures/mim_routing/mim_routing_check.py`, and
+`test_mim_routing.py` applies it to ten synthetic GDS files, one per case:
+
+| Fixture | Verdict | Reason |
+|---|---|---|
+| `control_on_plate` | pass | `via4_on_plate` |
+| `control_tab` | pass | `plate_and_landing_joined` |
+| `missing_plate_no_cap_mk`, `missing_plate_no_mim_l_mk`, `missing_plate_fusetop_off_mk` | fail | `no_recognised_plate` |
+| `via4_zero_absent`, `via4_zero_off_fusetop`, `via4_two` | fail | `via4_landing_count` |
+| `carrier_island` | fail | `plate_not_on_carrier` |
+| `carrier_straddle` | fail | `carrier_count` |
+
+It runs no DRC or extraction and has no committed report. It reads only
+these fixtures, never `bandgap_top.gds`, so it shows that the predicate
+rejects each defect and says nothing about the block layout.
+
+```bash
+# Regenerate the fixtures and confirm they match the committed GDS files
+uv run --with klayout python3 layout/drc/fixtures/mim_routing/generate.py
+git diff --stat layout/drc/fixtures/mim_routing/   # empty
+
+# The geometry cases, as tests (they skip if klayout is absent; the CI
+# signoff job runs them with --require-no-skips)
+uv run --with klayout python3 -m unittest \
+    layout.drc.fixtures.mim_routing.test_mim_routing -v
+```

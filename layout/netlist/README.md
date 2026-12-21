@@ -11,7 +11,6 @@ layout/netlist/
   README.md                       this file
   run_extract.py                  reproducible klt extract --parasitics invocation -> committed report
   mk_extracted_dut.py             extraction report -> simulatable .subckt bandgap_top (see below)
-  verify_mim_routing.py           proves both MiM plates are physically wired to vdd/fb
   bandgap_top_extracted.spice     GENERATED sim/dut-ready DUT (subckt form)
   reports/
     bandgap_top/                  <record-id>.{extract.json,extracted.spice}
@@ -121,7 +120,7 @@ Everything else — device existence, class, connectivity, drawn resistor
 `L`/`W`, drawn plate area, drawn finger and PNP-unit counts, and the per-net
 RC parasitics — is measured, not asserted.
 
-## `verify_mim_routing.py` — the one connection no tool can check
+## `verify_mim_routing.py` (retired) — the one connection no tool could check
 
 **Historical note, superseded by [gf180-bandgap#88](https://github.com/2AMLogic/gf180-bandgap/issues/88).**
 Before #88, `klt extract`/`klt lvs` could not confirm that the compensation
@@ -143,15 +142,30 @@ directly inside the recognised top-plate region (see
 extract`/`klt lvs` confirm this connection themselves — no marker widening,
 no layer-inspection workaround. `layout/lvs/make_reference.py` step 9 models
 the top plate as `fb` directly, and the committed `klt lvs` report is
-`status: match`. `verify_mim_routing.py`'s Check A is kept as a cheap
-regression guard (it now takes its `NOTE A` "already on-plate" branch and
-passes trivially); Check B's widened-marker re-extraction is retired, since
-it no longer proves anything an ordinary `klt extract`/`klt lvs` run of the
+`status: match`. Check B's widened-marker re-extraction was retired with that
+redraw ([PR #105](https://github.com/2AMLogic/gf180-bandgap/pull/105)), since
+it no longer proved anything an ordinary `klt extract`/`klt lvs` run of the
 committed GDS does not already prove more directly.
 
-```bash
-uv run --with klayout python3 layout/netlist/verify_mim_routing.py
-```
+**Check A, retired by [gf180-bandgap#353](https://github.com/2AMLogic/gf180-bandgap/issues/353).**
+Check A stayed in the tree after #88 as `layout/netlist/verify_mim_routing.py`,
+an on-demand diagnostic that no test or CI step ran. On the redrawn layout it
+returned from its `NOTE A` "already on-plate" branch, but it was not a no-op.
+Before that branch it rejected a GDS with no recognised top plate
+(`FuseTop & CAP_MK & MIM_L_MK` empty) and one whose number of `Via4` landings
+on `FuseTop` was not exactly one; after it, an off-plate landing that was not
+on the same merged `FuseTop` polygon as the plate. #353 removed the script
+once a test that runs covered each of those rejections. The predicate now
+lives in
+[`layout/drc/fixtures/mim_routing/mim_routing_check.py`](../drc/fixtures/mim_routing/mim_routing_check.py),
+and `test_mim_routing.py` beside it applies it to ten synthetic GDS files
+(two valid controls, eight defects) under `.github/scripts/test_layout.sh`;
+see [the `mim_routing` geometry fixture](../README.md#the-mim_routing-geometry-fixture-353).
+
+That test reads only its own synthetic fixtures. It does not inspect
+`bandgap_top.gds`, so it is not evidence about the block layout: the
+top-plate connection there rests on the `klt extract`/`klt lvs` results
+described above.
 
 ## Install / version used
 
@@ -446,8 +460,9 @@ representative.
 > landed on a `FuseTop` routing tab held outside `CAP_MK`, a workaround for
 > `klayout-tools#364` (a DRM-legal on-plate via read as a `vdd`/`fb` short).
 > `mk_extracted_dut.py`'s BA4 used to back-annotate it to `fb`, and
-> `verify_mim_routing.py` proved that annotation was the drawn circuit
-> rather than an assumption. **klayout-tools#364/PR #368 fixed the
+> `verify_mim_routing.py` (since retired, #353) proved that annotation was
+> the drawn circuit rather than an assumption.
+> **klayout-tools#364/PR #368 fixed the
 > connectivity-graph gap, and
 > [gf180-bandgap#88](https://github.com/2AMLogic/gf180-bandgap/issues/88)
 > redrew the contact against it**: the `fb` up-hop `Via4` now lands directly
