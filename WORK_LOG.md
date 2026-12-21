@@ -9,6 +9,15 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ## Entries
 
+### 2026-12-21
+
+- **PR #665**: test: replace the MiM routing diagnostic with a GDS fixture test
+- **PR #664**: docs: re-cite DRC/LVS disclosures to the manifest-cited envelopes
+- **PR #662**: docs: refresh the roadmap to 2026-12-21
+- **Issue #353** (closed): Cover MiM top-plate routing failures with a GDS fixture before retiring the diagnostic
+- **Issue #663** (closed): signoff/README.md and the Chipalooza proposal still cite the 20261028 DRC/LVS reports, not the ones the manifest cites
+- **Issue #596** (closed): README: show the layout via rolling release asset (post-pilot adoption wave)
+
 ### 2026-12-16
 
 - **PR #657**: Bump Repo Skills 0.27.8 -> 0.29.20
