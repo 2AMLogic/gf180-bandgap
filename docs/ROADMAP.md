@@ -37,10 +37,14 @@ and the roll-up `sim/suite/summaries/20261016-015258-1c4f2a2.md` reports all 6 i
 - **Diagnostic benches.** The six benches that embed the core have not been re-run on the final DUT
   ([`sim/diagnostic-bench-fleet-plan.md`](../sim/diagnostic-bench-fleet-plan.md), #362).
 
-**Layout.** The committed `layout/bandgap_top/bandgap_top.gds` predates DR-0007. It is DRC-clean and LVS-matched
-under the pinned klt 0.8.0 (reports `20261028-*`), and its ERC supply and tie run is clean with a committed tie
-negative control (reports `20261120-*`, [`layout/erc/README.md`](../layout/erc/README.md)), but none of those
-reports certifies the amended schematic. The last extracted-netlist comparison,
+**Layout.** The committed `layout/bandgap_top/bandgap_top.gds` (`sha256:e2004ef6…`) predates DR-0007. It is
+DRC-clean and LVS-matched in the `20261117-*` reports, which name that hash as their input and are the ones
+[`signoff/block-manifest.json`](../signoff/block-manifest.json) cites for items 3 and 4. Their provenance records
+a klt 0.9.3 development build; the pinned klt 0.8.0 `klt signoff` grades both items met on them. Its ERC supply
+and tie run is clean with a committed tie negative control (reports `20261120-*`, klt 0.8.0,
+[`layout/erc/README.md`](../layout/erc/README.md)). The `20261028-*` DRC and LVS reports name an earlier GDS
+(`sha256:97944732…`) and do not describe the committed file. None of these reports certifies the amended
+schematic. The last extracted-netlist comparison,
 [`sim/postlayout-delta.md`](../sim/postlayout-delta.md), pairs August records and shows the output-reference and
 TC rows failing post-layout. The drawn area is 0.06492 mm² ([`layout/bandgap_top/AREA.md`](../layout/bandgap_top/AREA.md)).
 
@@ -64,16 +68,19 @@ newest report: **5 of 11 items met**.
 The tracking epic is #94; the DR-0007 chain is #202 (phase A #203, phase B #204).
 
 **Since the 2026-11-13 roadmap.** All four items it listed under Now landed: DR-0008 merged as proposed, the
-`signoff/README.md` disclosures and the Chipalooza proposal were re-cited against current evidence, and the ERC
-tie run was recorded and then cited as item 11. The rest of the period's merges hardened the harness and the
-lint gates (shared fleet-ingest paths, one corner-id grammar, fail-closed checks, a via-landing guard on the
-GDS, the README layout preview). None of it moved the T1 grade, and none could: every remaining item sits behind
-#239.
+`signoff/README.md` disclosures and the Chipalooza proposal were re-cited on 2026-11-13 against the `20261028-*`
+reports the manifest cited then, and the ERC tie run was recorded and then cited as item 11. The re-citation is
+stale again. The GDS was regenerated on 2026-11-17 (#504) and the manifest moved to the `20261117-*` reports,
+but both documents still point readers to the October DRC and LVS reports, and the proposal still calls
+`sha256:97944732…` the current GDS. Re-citing them is filed as #663 (triage). The rest of the period's merges
+hardened the harness and the lint gates (shared fleet-ingest paths, one corner-id grammar, fail-closed checks, a
+via-landing guard on the GDS, the README layout preview). None of it moved the T1 grade, and none could: every
+remaining item sits behind #239.
 
 ## Now
 
-**The tracker has no Builder-ready issue** ([`WORK_PLAN.md`](../WORK_PLAN.md): Ready, none). Every open issue is
-held, and the head of the queue is three operator decisions, not agent work. They are listed under
+**The tracker has no Builder-ready issue** ([`WORK_PLAN.md`](../WORK_PLAN.md): Ready, none). The head of the
+queue is three operator decisions, not agent work. They are listed under
 [Open direction questions](#open-direction-questions):
 
 1. **Ratify or reject DR-0008** and record the final `par_r` risk disposition on #239. The operator reserved
@@ -90,6 +97,8 @@ In dependency order once #239 moves.
 - **Close phase A** (#211, then #203). Done when the final schematic records and the required
   diagnostic/reference reruns are cross-linked and #203's acceptance list is met without touching a ratified
   limit.
+- **Item 6, #396** (`klt yield` report with a negative control). It depends on #239 only, so it can proceed once
+  #239 clears and does not wait on the layout regeneration.
 - **Phase B, #204**: regenerate the GDS and LVS reference from the final sizing, re-run DRC and both LVS engines
   on the pinned toolchain, re-extract, and run the extracted PVT suite. Follows #203. Done when new reports
   and records exist for the regenerated layout and the manifest pins move with them. This is also what answers
@@ -97,8 +106,7 @@ In dependency order once #239 moves.
 - **After #204, in any order:** #393 (attest item 1), #394 (item 2 envelope), #357 (item 7 `klt pex` report),
   #358 (re-cite item 11 on the regenerated GDS), and PR #313 / #308 (CI check that the committed GDS equals
   `generate.py` output).
-- **After #239 and #204:** #395 (item 5 as `klt sim` envelopes), #396 (item 6 `klt yield` report with a negative
-  control), then #397 (item 8 generic envelope).
+- **After #239 and #204:** #395 (item 5 as `klt sim` envelopes). #397 (item 8 generic envelope) follows #395.
 
 ## Later
 
@@ -144,10 +152,12 @@ Direction, each with the question that has to be answered first.
 
 ## Open direction questions
 
-For the operator. The repository does not answer these, and the first three hold all remaining work.
+For the operator. The repository does not answer these, and the first three hold every remaining T1 item.
 
 1. Is DR-0008 ratified or rejected as written, and what is the final `par_r` risk disposition on #239: accept the
-   risk as bounded and release schematic signoff, or require validation evidence first?
+   risk as bounded, which clears the resistor-model hold only, or require validation evidence first? Either way,
+   schematic signoff still needs the diagnostic/reference reruns or an explicit change to their scope (question
+   3). The 2026-10-19 rulings on #239 keep the two decisions separate.
 2. Which steps of `sim/par-r-validation-plan.md` are authorized: the no-spend reading steps S1 and S2, the vendor
    question S3, the new simulation S4?
 3. Are the adapters and fleet reruns for the six diagnostic benches (#362) authorized, or is that evidence
