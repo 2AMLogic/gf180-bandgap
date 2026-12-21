@@ -145,11 +145,11 @@ Expected results (as committed):
 | Step | Result |
 |---|---|
 | `matching_report.py` | all tier-1/2/3 checks pass, exit 0 |
-| `run_drc.py` | `status: clean`, `violation_count: 0`, `metrics.drc__error__count: 0` — quoted from `20261028-065229-f32fe48.drc.json` (klt 0.8.0, klayout 0.30.12), the envelope `signoff/block-manifest.json` item 3 cites. The earlier `20260817-125327-972f6d5.drc.json` run reached the same verdict under klt 0.2.0 / klayout 0.30.10; see "RESOLVED — klt-version drift..." below |
-| `run_lvs.py` | `status: match`, 164/164 devices, 82/82 nets, 3/3 pins, `mismatch_count: 9` (all `warning`), `error_count: 0` — quoted from `20261028-065214-f32fe48.lvs.json` (klt 0.8.0, klayout 0.30.12), the envelope `signoff/block-manifest.json` item 4 cites. The earlier `20260817-125346-972f6d5.lvs.json` run read 164/164 devices but 92/92 nets, 4/4 pins and 14 mismatches under klt 0.2.0 / klayout 0.30.10, against an earlier drawn GDS; see "RESOLVED — klt-version drift..." below and "Of the 9 mismatches..." further down |
+| `run_drc.py` | `status: clean`, `violation_count: 0`, `metrics.drc__error__count: 0` — quoted from `20261117-162238-92475fa.drc.json` (klt 0.9.3.dev663+g22ab2a8756c7, klayout 0.30.13), the envelope `signoff/block-manifest.json` item 3 cites. The earlier `20260817-125327-972f6d5.drc.json` run reached the same verdict under klt 0.2.0 / klayout 0.30.10; see "RESOLVED — klt-version drift..." below |
+| `run_lvs.py` | `status: match`, 164/164 devices, 82/82 nets, 3/3 pins, `mismatch_count: 9` (all `warning`), `error_count: 0` — quoted from `20261117-162205-92475fa.lvs.json` (klt 0.9.3.dev663+g22ab2a8756c7, klayout 0.30.13), the envelope `signoff/block-manifest.json` item 4 cites. The earlier `20260817-125346-972f6d5.lvs.json` run read 164/164 devices but 92/92 nets, 4/4 pins and 14 mismatches under klt 0.2.0 / klayout 0.30.10, against an earlier drawn GDS; see "RESOLVED — klt-version drift..." below and "Of the 9 mismatches..." further down |
 | `routing_budget.py` | decomposition reconstructs the drawn bbox (221.70 × 281.03 µm) with **no corridor and no rail-band term left**, and the drawn `S1` area equals `area_report.py`'s measured 62,505.60 µm² / 2.47× — beating the study's 65,896.39 µm² / 2.60× estimate by 5.1 % (see [`routing/multi-metal-routing-study.md`](routing/multi-metal-routing-study.md) and `bandgap_top/AREA.md` Finding 6) |
 | `run_erc.py` | `gate_count: 10`, `erc_finding_count: 0` — **zero** `erc.unconnected_net` and **zero** `erc.supply_short` naming `vdd`/`vss`, i.e. each supply is exactly one electrical island, and **zero** `erc.missing_tie` with all three tie checks **computed** (`erc_coverage.skipped` empty) (`20261120-210525-e0893ec.erc.json`, klt 0.8.0), the envelope `signoff/block-manifest.json` item 11 cites. The report's own `status` is `not_checked`/exit 4 on every gf180mcu run, which T1 item 11 does not grade on — see [`erc/README.md`](erc/README.md) and its tie negative control |
-| `run_lvs.py --engine both` | **Dated to 2026-08-19, the last netgen run committed under `layout/lvs/reports/bandgap_top/`** (klt 0.2.0, klayout 0.30.10, netgen 1.5.133) — not a re-quote of the 2026-10-28 envelopes above, which are klayout-only, and no netgen run has been committed since: klayout `match`, 14 mismatches (`20260819-070132-1e66285.lvs.json`); netgen `mismatch`, 3 mismatches of which 1 is an `error`-severity `device.property` (`20260819-070132-1e66285.lvs-netgen.json`) — **engines DISAGREE by design**: [#168](https://github.com/2AMLogic/gf180-bandgap/issues/168) root-caused this to a netgen-only device-pairing artifact on graph-symmetric dummy devices, not a layout defect (see below); the `klayout` engine's `match` verdict is this repo's acceptance gate (#159/#170) and is unaffected |
+| `run_lvs.py --engine both` | **Dated to 2026-08-19, the last netgen run committed under `layout/lvs/reports/bandgap_top/`** (klt 0.2.0, klayout 0.30.10, netgen 1.5.133) — not a re-quote of the 2026-11-17 envelopes above, which are klayout-only, and no netgen run has been committed since: klayout `match`, 14 mismatches (`20260819-070132-1e66285.lvs.json`); netgen `mismatch`, 3 mismatches of which 1 is an `error`-severity `device.property` (`20260819-070132-1e66285.lvs-netgen.json`) — **engines DISAGREE by design**: [#168](https://github.com/2AMLogic/gf180-bandgap/issues/168) root-caused this to a netgen-only device-pairing artifact on graph-symmetric dummy devices, not a layout defect (see below); the `klayout` engine's `match` verdict is this repo's acceptance gate (#159/#170) and is unaffected |
 | `area_report.py` | 62,505.60 µm² vs. the current interim ceiling of 66,000 µm² (0.066 mm², `spec/decision-records/0006-area-target-narrowed-post-166.md`, proposed via the ratification-via-PR path) — **PASS, 5.3 % headroom**; still **FAIL, 25.0 % over budget** against the originally-ratified 50,000 µm² (DR-0003) (issue #166 recovered 22.7 % of #156's 80,813.72 µm²; the remainder is row-stripe floorplan whitespace, not routing — see `layout/bandgap_top/AREA.md` Findings 5–7) |
 
 **RESOLVED (documented, not a code change) — the `netgen` engine's
@@ -173,7 +173,7 @@ on the same inputs (`20260819-070132-1e66285.lvs.json`).
 run** (`20260819-070132-1e66285.lvs.json` / `.lvs-netgen.json`, klt 0.2.0 /
 klayout 0.30.10 / netgen 1.5.133, layout `sha256:3e1af18e…`). It is the newest
 netgen run committed in this repo, so nothing below is re-quoted from the
-2026-10-28 klayout envelopes `signoff/block-manifest.json` cites — those did
+2026-11-17 klayout envelopes `signoff/block-manifest.json` cites — those did
 not run netgen at all (`environment.netgen_binary: null`). The root cause
 itself is unaffected by that: it is a property of netgen's comparator on
 single-net dummy topology, not of one run's numbers.
@@ -246,12 +246,15 @@ it turned out to be a genuine `klt`/klayout-tools bug:
   remaining **at that run** (`20260817-125346-972f6d5.lvs.json`, 2026-08-17)
   are the same pre-existing warning-severity noise this section documents
   below (2 `device.body_unverified`, 12 structurally-resolved `topology`).
-  The manifest-cited 2026-10-28 envelope reads 9 instead — see "Of the 9
+  The manifest-cited 2026-11-17 envelope reads 9 instead — see "Of the 9
   mismatches..." below.
 
 **klt revision each row is valid against:** the `run_drc.py` and `run_lvs.py`
-rows carry their envelope's own `provenance` — `klt 0.8.0`, klayout 0.30.12
-for the 2026-10-28 envelopes `signoff/block-manifest.json` cites. The
+rows carry their envelope's own `provenance` — `klt 0.9.3.dev663+g22ab2a8756c7`,
+klayout 0.30.13 for the 2026-11-17 envelopes `signoff/block-manifest.json`
+cites, both recording `klayout_version_mismatch: true`. That is a
+development build, not the pinned release: `signoff/klt-pin.txt` still reads
+0.8.0, the version `klt signoff` grades with. The
 `--engine both` row, the #159 and #168 findings above and the net-count note
 below are valid against the revision of their own 2026-08 capture: `klt
 0.2.0`,
@@ -265,9 +268,9 @@ receipt before trusting any undated figure here.
 gf180-bandgap#88 redrew the MiM cap's `fb` up-hop contact to land inside the
 recognised top plate — the top plate no longer extracts as its own isolated
 net, so it no longer contributes a distinct entry to the net count (see
-"Findings and escalations" below). The manifest-cited 2026-10-28 envelope
+"Findings and escalations" below). The manifest-cited 2026-11-17 envelope
 reads 82 nets and 3 pins against a later drawn GDS
-(`sha256:97944732…`, vs. `sha256:3e1af18e…` here); this paragraph explains
+(`sha256:e2004ef6…`, vs. `sha256:3e1af18e…` here); this paragraph explains
 the 2026-08 figure only, and nothing here accounts for that later change.
 
 **RESOLVED — `run_lvs.py`'s `match` result went stale between commits,
@@ -318,8 +321,8 @@ splitting, not a `klt` recognition change. Confirmed unrelated to klt-version
 drift specifically: the same 164/42 count is what a `klt` install at either
 the pre-#159 or post-#159 revision extracts from this GDS.
 
-Of the 9 mismatches in the manifest-cited 2026-10-28 envelope
-(`20261028-065214-f32fe48.lvs.json`), all are `warning`-severity and none is
+Of the 9 mismatches in the manifest-cited 2026-11-17 envelope
+(`20261117-162205-92475fa.lvs.json`), all are `warning`-severity and none is
 a defect; `error_count` is 0 and `category_error_counts` is empty. Six are
 `topology` entries — ambiguous net pairings the comparer resolved
 structurally, every one of them an interior node of the strapped-out trim

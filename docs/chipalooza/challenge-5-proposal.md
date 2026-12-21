@@ -236,18 +236,19 @@ than its cited evidence supports.
 ## 6. Verification status summary
 
 All of the physical-verification reports below are the newest committed runs
-against the current GDS (sha256 `97944732…`, regenerated 2026-10-28 for
-DRC-cleanliness under `klt` 0.8.0), and they are the two reports
+against the current GDS (sha256 `e2004ef6…`, regenerated 2026-11-17 for
+[#504](https://github.com/2AMLogic/gf180-bandgap/issues/504), a routing fix
+to the MiM cap's `fb` down-hop), and they are the two reports
 [`signoff/block-manifest.json`](../../signoff/block-manifest.json) cites for
 T1 items 3 and 4. They certify the **drawn layout**, which still carries the
 pre-DR-0007 `R2` sizing — see §5's post-layout subsection.
 
 - **DRC**: `status: clean`, `violation_count: 0`, 82 rules checked
-  (`layout/drc/reports/bandgap_top/20261028-065229-f32fe48.drc.json`;
-  `klt` 0.8.0 / KLayout 0.30.12, `gf180mcu` deck).
+  (`layout/drc/reports/bandgap_top/20261117-162238-92475fa.drc.json`;
+  `klt` 0.9.3.dev663+g22ab2a8756c7 / KLayout 0.30.13, `gf180mcu` deck).
 - **LVS**: `status: match` from `klt lvs` (klayout engine) — **164/164
   devices, 82/82 nets, 3/3 pins** matched, `error_count: 0`
-  (`layout/lvs/reports/bandgap_top/20261028-065214-f32fe48.lvs.json`). That
+  (`layout/lvs/reports/bandgap_top/20261117-162205-92475fa.lvs.json`). That
   run records 9 warnings and no errors: 6 `topology` and 3
   `device.geometry_not_compared` (KLayout compares only *primary* device
   parameters, so the MIM cap's `A`/`P` and the `ppolyf_u` resistors'
@@ -267,9 +268,8 @@ pre-DR-0007 `R2` sizing — see §5's post-layout subsection.
   - See `layout/README.md` for what an LVS verdict here does and does not
     cover (e.g. substrate/well-tap body-terminal coverage is a named,
     standing caveat of the gf180mcu extraction deck, not specific to this
-    layout). Note that file's own "Expected results" table still quotes the
-    2026-08-17 report IDs and net/pin counts; the figures above are read
-    directly from the committed 2026-10-28 JSON.
+    layout). That file's own "Expected results" table quotes these same two
+    envelopes; the figures above are read directly from the committed JSON.
 - **Area**: drawn **64,924.27 µm² (0.06492 mm²)**
   (`layout/bandgap_top/AREA.md`, re-measured 2026-10-30) — **PASS** against
   DR-0006's interim `< 0.066 mm²` ceiling with 1.6 % of headroom, and
@@ -372,8 +372,8 @@ in simulation.
   `sim/startup-extracted/`, `sim/trim-coverage/`, `sim/output-noise/`.
 - Physical verification: `layout/README.md`,
   `layout/bandgap_top/AREA.md`,
-  `layout/drc/reports/bandgap_top/20261028-065229-f32fe48.drc.json`,
-  `layout/lvs/reports/bandgap_top/20261028-065214-f32fe48.lvs.json`,
+  `layout/drc/reports/bandgap_top/20261117-162238-92475fa.drc.json`,
+  `layout/lvs/reports/bandgap_top/20261117-162205-92475fa.lvs.json`,
   `signoff/block-manifest.json`, `signoff/README.md`.
 - [issue #87](https://github.com/2AMLogic/gf180-bandgap/issues/87) (dVBE
   ratio divergence; decided by DR-0007, extracted re-run outstanding),
