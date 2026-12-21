@@ -164,47 +164,69 @@ once (see "How this is kept from rotting" below).
 `klt signoff` grades item 3 on `status: "clean"` alone. A `met` verdict is
 **not** evidence that the deck's gaps were disclosed, so they are disclosed
 here, quoted from the cited envelope's own `coverage` block
-(`layout/drc/reports/bandgap_top/20261028-065229-f32fe48.drc.json`, and
+(`layout/drc/reports/bandgap_top/20261117-162238-92475fa.drc.json`, and
 reported verbatim in the committed record's `citation.coverage`):
 
 - `layers_in_stream_without_rules` (1) — layers drawn in this stream the deck
   has no rule for: `34/10`.
-- `rules_skipped` (32) — rules the deck carries that this run did not
+- `rules_skipped` (45) — rules the deck carries that this run did not
   evaluate. The same envelope's `coverage.inapplicable` gives a reason for
-  every one of the 32: 30 `no_applicable_geometry` and 2
+  every one of the 45: 43 `no_applicable_geometry` and 2
   `inapplicable_empty_checked_region` (`comp.tap_distance.nwell.mv.1`,
-  `comp.tap_distance.psub.mv.1`). They are the medium-voltage, ESD,
-  guard-ring, dual-gate, fuse, deep-nwell, pad and MetalTop rules — this
-  block draws none of that geometry. `coverage.skipped` is empty and
-  `coverage.unknown` is empty, so no rule was skipped for an unexplained
-  reason. The three rules this file used to list (`metaltop.space.1`,
-  `metaltop.width.1`, `pad.enclosing.metal5.1`) are still among the 32.
-- `deck_scope` (16) — the DRM chapters this deck transcribes at all: 7.4
+  `comp.tap_distance.psub.mv.1`). They are the guard-ring (9), ESD (7),
+  fuse (9: `efuse_mk.*`, `plfuse.*`), medium-voltage (8: the four `*.mv.1`
+  rules and the `mvsd.*`/`mvpsd.*` source/drain rules), dual-gate (3),
+  MetalTop (3) and pad (2) rules, and one each of deep-nwell, diode-mark,
+  MOS-cap and LDMOS — this block draws none of that geometry.
+  `coverage.skipped` is empty and `coverage.unknown` is empty, so no rule
+  was skipped for an unexplained reason. The three rules this file used to
+  list (`metaltop.space.1`, `metaltop.width.1`, `pad.enclosing.metal5.1`)
+  are still among the 45.
+- `deck_scope` (19) — the DRM chapters this deck transcribes at all: 7.4
   Nwell, 7.5 Comp, 7.7 Poly2, 7.8 Nplus, 7.9 Pplus, 7.12 Contact, 7.13
   Metaln, 7.14 Vian, 7.15 MetalTop, 9.1 Bond Pad, 10.4.2 MIM Option B, 10.7
-  DRC_BJT Mark Layer, ESD, GR, OFFGRID, SB.
+  DRC_BJT Mark Layer, EF, ESD, GR, MDN, MDP, OFFGRID, SB.
 
 "Clean" means clean *inside that scope*. Every DRM chapter not listed above
 was not checked by this run. The envelope is explicit about the size of that
-gap in its own terms: `coverage.unmodeled_rules` names **97** DRM rule IDs
+gap in its own terms: `coverage.unmodeled_rules` names **210** DRM rule IDs
 that this deck does not transcribe at all, and so no run against it can ever
-evaluate. Those 97 are exactly ten groups: the medium-voltage `*_MV`
+evaluate. Those 210 are exactly fourteen groups: the medium-voltage `*_MV`
 variants (35), the via `V[1-4].*` enclosure variants (16), `MT30.*` (9), the
 metal-slotting `MSLOT.*` set (8), `ESD.*` (8), `DV.1/3/6/7/8/9` (6), `GR.*`
-(5), the metal `M[1-5].2b` variants (5), `MT.2b`/`MT.3`/`MT.4` (3) and the
-contact pair `CO.6a`/`CO.6b` (2). `violation_count` is 0 over the 82 rules
-in `coverage.rules_checked`.
+(5), the metal `M[1-5].2b` variants (5), `MT.2b`/`MT.3`/`MT.4` (3), the
+contact pair `CO.6a`/`CO.6b` (2), `MDP.*` (37), `MDN.*` (33), `EF.*` (24)
+and `PAD.*` (19). `violation_count` is 0 over the 82 rules in
+`coverage.rules_checked`.
+
+**Which build produced the cited envelopes, and which one grades them.** The
+two envelopes cited for items 3 and 4 were written by `klt`
+`0.9.3.dev663+g22ab2a8756c7` — a development build, klayout-tools commit
+`22ab2a87…` — on KLayout 0.30.13, and both record `klayout_version_mismatch:
+true` in their own `provenance`: per `klt`'s `docs/json-contract.md` that
+flag means the engine a run used differs from the one its build was tested
+against, and that commit's `uv.lock` pins KLayout 0.30.12. Their
+`provenance.input.content_hash` is `sha256:e2004ef6…16660a`, the committed
+`bandgap_top.gds` and the manifest's pin. The grader is still the pin:
+`klt-pin.txt` reads 0.8.0 and the newest record,
+`signoff/reports/20261120-210546-e0893ec.signoff.json`, was graded by
+`build.version` 0.8.0, which rendered item 3 `met` with `input_verified:
+true` against an envelope it did not produce. `check_signoff.py --run-klt`
+re-runs `klt signoff --manifest` at that pin and diffs the record; it re-runs
+neither deck, so the figures above are read off the committed envelopes.
 
 ### Item 4 — what the cited LVS run did and did not compare
 
 The cited envelope
-(`layout/lvs/reports/bandgap_top/20261028-065214-f32fe48.lvs.json`) reports
-`status: "match"`, engine `klayout` (klt 0.8.0, KLayout 0.30.12), with
-`counts` of 82/82 nets, 164/164 devices and 3/3 pins. Its
-`provenance.input.content_hash` is populated and equals the manifest's pin for
-this item, so the grader can prove the citation fresh — the freshness gate
-that the August run failed (history below). The newest record,
-`signoff/reports/20261028-065240-f32fe48.signoff.json`, carries
+(`layout/lvs/reports/bandgap_top/20261117-162205-92475fa.lvs.json`) reports
+`status: "match"`, engine `klayout` (klt 0.9.3.dev663+g22ab2a8756c7, KLayout
+0.30.13, `klayout_version_mismatch: true` — the producer named under item 3,
+graded by the same pinned 0.8.0), with `counts` of 82/82 nets, 164/164
+devices and 3/3 pins. Its `provenance.input.content_hash` is populated and
+equals the manifest's pin for this item (`sha256:e2004ef6…16660a`, the
+committed GDS), so the grader can prove the citation fresh — the freshness
+gate that the August run failed (history below). The newest record,
+`signoff/reports/20261120-210546-e0893ec.signoff.json`, carries
 `input_verified: true` and `check_status: "match"` for this citation. Per the
 rule at the top of this file, that record, not this paragraph, is the verdict.
 
@@ -220,20 +242,22 @@ What the `match` does and does not assert, read off the same envelope:
   `{"status": "verified", "reason": null, "device_classes": [],
   "device_count": 0, "findings": [], "finding_count": 0}`. Read it against the
   grader contract rather than at face value: in `klt lvs`'s response schema
-  (klayout-tools `docs/cli/lvs.md` at the pinned 0.8.0, "The same condition,
-  machine-checkable"), `device_classes` and `device_count` count the devices
-  whose bodies came out **unverified**, and are specified to be empty and `0`
-  for a `verified` verdict. So `device_count: 0` is not "no devices were
-  looked at" — `"verified"` is defined there as *a deck was given and every
-  MOS body terminal in the layout's top circuit resolved to a real
-  drawn/derived net*. There are 89 MOS bodies for that to be a statement
-  about: `20261028-065214-f32fe48.extract.json`'s `device_counts` reads 42
-  `nfet` and 47 `pfet` (plus 8 `bjt`, 66 poly resistors and 1 MIM cap, which
-  this field does not cover — it is a MOS-body check). The committed request
-  (`20261028-065214-f32fe48.lvs-request.json`) is the one-request
+  (klayout-tools `docs/cli/lvs.md`, "The same condition, machine-checkable"),
+  `device_classes` and `device_count` count the devices whose bodies came out
+  **unverified**, and are specified to be empty and `0` for a `verified`
+  verdict. So `device_count: 0` is not "no devices were looked at" —
+  `"verified"` is defined there as *a deck was given and every MOS body
+  terminal in the layout's top circuit resolved to a real drawn/derived net*.
+  There are 89 MOS bodies for that to be a statement about:
+  `20261117-162205-92475fa.extract.json`'s `device_counts` reads 42 `nfet`
+  and 47 `pfet` (plus 8 `bjt`, 66 poly resistors and 1 MIM cap, which this
+  field does not cover — it is a MOS-body check). The committed request
+  (`20261117-162205-92475fa.lvs-request.json`) is the one-request
   `layout.file` + `layout.deck` form, not the two-step `layout.netlist` form
   whose `body_verification` verdict that same document tells callers not to
-  rely on (klayout-tools#3177).
+  rely on (klayout-tools#3177). That document was read at the pinned `v0.8.0`;
+  its `body_verification` section and the #3177 warning are byte-identical at
+  `22ab2a87…`, the revision that produced the cited envelope.
 - **A `match` still leaves device sizing uncompared.** `mismatch_count` is
   **9** against `error_count: 0`: all nine are `severity: "warning"`, which by
   contract never moves `status`. Three are `device.geometry_not_compared` —
