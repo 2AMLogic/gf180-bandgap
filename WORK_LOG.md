@@ -9,6 +9,12 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ## Entries
 
+### 2026-12-22
+
+- **PR #668**: chore(loom): resync installed Loom to v0.20.165
+- **PR #661**: Bump Repo Skills 0.29.20 -> 0.29.29
+- **PR #667**: chore(loom): resync installed Loom to v0.20.164
+
 ### 2026-12-21
 
 - **PR #665**: test: replace the MiM routing diagnostic with a GDS fixture test
@@ -300,9 +306,4 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 - **PR #376**: feat(sim): store new raw run output in the artifact store, commit only manifests
 - **Issue #373** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
-
-### 2026-10-22
-
-- **PR #364**: docs(sim): add fleet rerun preparation plan for six diagnostic benches
-- **Issue #362** (closed): Prepare the six diagnostic-bench fleet adapter and rerun plan (part of #239)
 
