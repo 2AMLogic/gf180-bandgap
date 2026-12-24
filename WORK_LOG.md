@@ -9,6 +9,10 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ## Entries
 
+### 2026-12-24
+
+- **PR #670**: chore(loom): resync installed Loom to v0.20.176
+
 ### 2026-12-22
 
 - **PR #668**: chore(loom): resync installed Loom to v0.20.165
@@ -294,16 +298,4 @@ Chronological record of recently merged pull requests and closed issues, maintai
 - **PR #340**: fix(signoff): default re-grade uses the repo klt pin via uvx
 - **Issue #389** (closed): Condense resolved entries in layout/README.md 'Friction filed' and fix stale 'Still open' claims
 - **Issue #328** (closed): signoff: use the repository klt pin for default local re-grading
-
-### 2026-10-24
-
-- **PR #383**: chore: remove stale tracked .loom/manifest.json.tmp install leftover
-- **Issue #380** (closed): Remove tracked stale .loom/manifest.json.tmp (gitignored install leftover)
-- **PR #379**: docs(lvs): root-cause unreproducible item-4 LVS match; add tie-aware reference and envelope
-- **Issue #378** (closed): LVS: pinned klt cannot reproduce item 4's match on the unchanged baseline GDS (10 net.merged)
-
-### 2026-10-23
-
-- **PR #376**: feat(sim): store new raw run output in the artifact store, commit only manifests
-- **Issue #373** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
 
