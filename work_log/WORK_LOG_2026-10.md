@@ -2,6 +2,18 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-24
+
+- **PR #383**: chore: remove stale tracked .loom/manifest.json.tmp install leftover
+- **Issue #380** (closed): Remove tracked stale .loom/manifest.json.tmp (gitignored install leftover)
+- **PR #379**: docs(lvs): root-cause unreproducible item-4 LVS match; add tie-aware reference and envelope
+- **Issue #378** (closed): LVS: pinned klt cannot reproduce item 4's match on the unchanged baseline GDS (10 net.merged)
+
+### 2026-10-23
+
+- **PR #376**: feat(sim): store new raw run output in the artifact store, commit only manifests
+- **Issue #373** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
+
 ### 2026-10-22
 
 - **PR #364**: docs(sim): add fleet rerun preparation plan for six diagnostic benches
