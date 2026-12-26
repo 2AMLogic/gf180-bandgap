@@ -199,7 +199,7 @@ def collect_units(report: dict, expected: list, required, key_of):
     report corner id to such a key (raising on an unparseable id). ``required``
     are the measurement names every unit must return as finite numbers.
 
-    -> (points, missing, failed, problems)
+    -> (points, missing, failed, problems, rows)
 
     points  : {key: {measurement: finite value}} for units with every required
               measurement.
@@ -210,6 +210,11 @@ def collect_units(report: dict, expected: list, required, key_of):
               and ``fail`` are accepted), any error/fatal diagnostic, or
               repeated measurement names (ambiguous payload, even if identical).
     problems: report-level issues (duplicate / unexpected / unparseable ids).
+    rows    : {key: report row} -- the row every entry above was read from, for
+              each parseable corner: expected or not, complete or not (the
+              later row of a duplicated key, the one graded). The one
+              selection an ingestor's log / waveform lookup may use, so a
+              unit's artifacts come from the row its verdict came from (#675).
     """
     points, failed, missing, problems = {}, [], [], []
     seen = {}
@@ -256,7 +261,7 @@ def collect_units(report: dict, expected: list, required, key_of):
             missing.append((key, why))
             continue
         points[key] = {k: v for k, v in vals.items() if is_finite_number(v)}
-    return points, missing, failed, problems
+    return points, missing, failed, problems, seen
 
 
 _HEX64 = re.compile(r"[0-9a-fA-F]{64}")
@@ -596,7 +601,9 @@ def collect_request(plan: dict, req: dict, rep: dict | None, *, require_remote: 
     problems  : run-level defects, each prefixed ``"<name>: "`` -- provenance,
                 then deck identity, then report-level completeness.
     corners_of: ``{('name', unit key): corner}`` for every *parseable* corner,
-                expected or not, for the caller's waveform / log lookups.
+                expected or not, for the caller's waveform / log lookups --
+                :func:`collect_units`' own ``rows`` keyed by request name,
+                never a second walk of the report.
 
     A unit key is ``(process, supply, temp)`` with the supply taken from the
     corner id, or from the request's ``supply_v`` for a ``novdd`` id."""
@@ -612,15 +619,11 @@ def collect_request(plan: dict, req: dict, rep: dict | None, *, require_remote: 
         return {}, missing, failed, problems, corners_of
     problems += [f"{name}: {p}" for p in provenance_problems(rep, plan, require_remote=require_remote)]
     problems += [f"{name}: {p}" for p in report_identity_problems(rep, req.get("deck_sha256"))]
-    pts, mi, fa, pr = collect_units(rep, expected, req["measurements"], key_of)
+    pts, mi, fa, pr, rows = collect_units(rep, expected, req["measurements"], key_of)
     missing += [((name,) + k, why) for k, why in mi]
     failed += [((name,) + k, why) for k, why in fa]
     problems += [f"{name}: {x}" for x in pr]
-    for c in rep.get("corners", []):
-        try:
-            corners_of[(name, key_of(c["corner_id"]))] = c
-        except Exception:
-            pass
+    corners_of = {(name, k): c for k, c in rows.items()}
     return pts, missing, failed, problems, corners_of
 
 

@@ -1798,9 +1798,9 @@ class SharedHelpers(unittest.TestCase):
             return {"corners": [c]}
         def run(r):
             return fc.collect_units(r, [("tt", 3.3)], ["a"], lambda cid: fc.parse_klt_corner_id(cid)[:2])
-        pts, miss, fail, _ = run(rep())
+        pts, miss, fail, _, _ = run(rep())
         self.assertTrue(pts and not miss and not fail)
-        pts, miss, fail, _ = run(rep(status="fail"))
+        pts, miss, fail, _, _ = run(rep(status="fail"))
         self.assertTrue(pts and not fail)
         warn = [{"severity": "warning", "code": "w", "message": "m"}]
         self.assertTrue(run(rep(diagnostics=warn))[0])
@@ -1808,7 +1808,7 @@ class SharedHelpers(unittest.TestCase):
                     rep(diagnostics=[{"severity": "error", "code": "e", "message": "m"}]),
                     rep(diagnostics=[{"code": "e", "message": "no severity"}]),
                     rep(diagnostics=["junk"])):
-            pts, miss, fail, _ = run(bad)
+            pts, miss, fail, _, _ = run(bad)
             self.assertEqual(pts, {})
             self.assertEqual(len(fail), 1)
         r = rep(); del r["corners"][0]["status"]
@@ -1819,13 +1819,36 @@ class SharedHelpers(unittest.TestCase):
             r = {"corners": [{"corner_id": "tt/3.300V/27C", "status": "pass", "diagnostics": [], "measurements": ms}]}
             return fc.collect_units(r, [("tt", 3.3)], ["a"], lambda cid: fc.parse_klt_corner_id(cid)[:2])
         a = lambda v: {"name": "a", "value": v}
-        pts, miss, fail, _ = run([a(1.0), {"name": "b", "value": 2.0}])
+        pts, miss, fail, _, _ = run([a(1.0), {"name": "b", "value": 2.0}])
         self.assertEqual(pts, {("tt", 3.3): {"a": 1.0, "b": 2.0}})
         for ms in ([a(None), a(1.2)], [a(1.2), a(None)], [a(1.0), a(1.0)], [a(9e9), a(1.0)], [a(1.0), a(9e9)]):
-            pts, miss, fail, _ = run(ms)
+            pts, miss, fail, _, _ = run(ms)
             self.assertEqual(pts, {})
             self.assertEqual(len(fail), 1)
             self.assertIn("'a'", fail[0][1])
+
+    def test_collect_units_returns_the_rows_it_graded(self):
+        # the fifth value is the collector's own selection: every parseable row,
+        # expected or not, whatever its status, and the later row of a
+        # duplicated key -- the one the verdicts above were read from (#675)
+        def row(cid, **kw):
+            c = {"corner_id": cid, "status": "pass", "diagnostics": [],
+                 "measurements": [{"name": "a", "value": 1.0}]}
+            c.update(kw)
+            return c
+        key_of = lambda cid: fc.parse_klt_corner_id(cid)[:2]
+        expected = [("tt", 3.3), ("ff", 3.3)]
+        r = {"corners": [row("tt/3.300V/27C"), row("zz/3.300V/27C"),
+                         row("ff/3.300V/27C", status="error"), {"corner_id": "garbage"}]}
+        pts, miss, fail, problems, rows = fc.collect_units(r, expected, ["a"], key_of)
+        self.assertEqual(sorted(rows), [("ff", 3.3), ("tt", 3.3), ("zz", 3.3)])
+        self.assertIs(rows[("zz", 3.3)], r["corners"][1])  # unexpected: not graded, still a row to look up
+        self.assertIs(rows[("ff", 3.3)], r["corners"][2])  # failed: the row the failure was read from
+        later = row("tt/3.300V/27C", measurements=[{"name": "a", "value": 2.0}])
+        r["corners"].append(later)
+        pts, miss, fail, problems, rows = fc.collect_units(r, expected, ["a"], key_of)
+        self.assertEqual(pts[("tt", 3.3)], {"a": 2.0})  # the later row is the one graded ...
+        self.assertIs(rows[("tt", 3.3)], later)  # ... and the one the lookup gets
 
     def test_corner_id_parsing(self):
         self.assertEqual(fc.parse_klt_corner_id("bjt_ff/2.970V/-40C"), ("bjt_ff", 2.97, -40.0))
@@ -1894,6 +1917,23 @@ class SharedHelpers(unittest.TestCase):
             {}, [(self.FF, "absent from report")], [(self.TT, "status='error'")],
             ["ac: unparseable corner id 'garbage'", "ac: unexpected corner ('zz', 3.3, 27.0)"],
             {("ac", ("tt", 3.3, 27.0)): rep["corners"][0], ("ac", ("zz", 3.3, 27.0)): rep["corners"][1]}))
+
+    def test_collect_request_lookup_is_the_collectors_row_selection(self):
+        # `corners_of` is `collect_units`' own selection keyed by request name
+        # (#675): an artifact lookup returns the very row a unit was graded
+        # from -- the later row of a duplicated key -- and the row of a failed
+        # or unexpected unit too, since callers read its log and waveform
+        req, plan = self.REQ, {"submitting_klt_version": "0.7.0+gtest"}
+        rep = self.request_report("tt/3.300V/27C", "ff/3.300V/27C", "zz/3.300V/27C", "tt/3.300V/27C")
+        rep["corners"][1]["status"] = "error"
+        rep["corners"][3]["measurements"][0]["value"] = 2.0
+        pts, missing, failed, problems, corners = fc.collect_request(plan, req, rep)
+        self.assertEqual((pts, missing, failed), ({("tt", 3.3, 27.0): {"a": 2.0}}, [], [(self.FF, "status='error'")]))
+        self.assertEqual(problems, ["ac: duplicate corner ('tt', 3.3, 27.0)", "ac: unexpected corner ('zz', 3.3, 27.0)"])
+        self.assertEqual(sorted(corners), [("ac", ("ff", 3.3, 27.0)), ("ac", ("tt", 3.3, 27.0)), ("ac", ("zz", 3.3, 27.0))])
+        self.assertIs(corners[("ac", ("tt", 3.3, 27.0))], rep["corners"][3])  # the graded (later) row, with its artifacts
+        self.assertIs(corners[("ac", ("ff", 3.3, 27.0))], rep["corners"][1])
+        self.assertIs(corners[("ac", ("zz", 3.3, 27.0))], rep["corners"][2])
 
     def test_execution_line_wording_is_shared_by_every_ingestor(self):
         self.assertEqual(fc.execution_line("ac", {"environment": {"remote": REMOTE}}),

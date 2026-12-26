@@ -104,7 +104,7 @@ def collect(report: dict, expected: list[tuple[str, float]]):
             continue
         key_by_id[cid] = key
         keyed_rows.append((key, c))
-    points, missing, failed, problems = fc.collect_units(
+    points, missing, failed, problems, _ = fc.collect_units(
         {"corners": [c for _, c in keyed_rows]}, expected, required, key_by_id.__getitem__
     )
     status_of = {key: c.get("status") for key, c in keyed_rows}
