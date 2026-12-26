@@ -388,6 +388,33 @@ class ExportedRows(unittest.TestCase):
             self.assertIn(ti.INVALID_POINT_MARKER, texts[name + ".log"])
             self.assertEqual(samples[name], {})
 
+    def test_units_are_the_collectors_selected_rows_for_expected_keys_only(self):
+        # one report carrying every row class at once: `units` is the collector's
+        # selection filtered to the expected keys (#675), so each expected point
+        # present in the report maps to the report row the assessment read --
+        # a failed or measurement-incomplete one included, the later row of a
+        # duplicate -- and nothing else does
+        dup, failed, incomplete, rejected = self.KEY, EXPECTED[3], EXPECTED[6], EXPECTED[9]
+        first = self.row(dup, "first.log", vals={**good_vals(), "vref_27": None})
+        later = self.row(dup, "second.log", "second.cir")
+        bad = corner(rejected, good_vals())
+        bad["corner_id"] = f"{rejected[0]}/{rejected[1]:.3f}V/125C"  # a rejected outer identity
+        fail_row = self.row(failed, "failed.log", vals={n: None for n in good_vals()}, status="error")
+        inc_row = self.row(incomplete, "incomplete.log", vals={**good_vals(), "vref_m40": None})
+        rep = report(override={dup: first, failed: fail_row, incomplete: inc_row, rejected: bad})
+        rep["corners"].append(later)
+        rep["corners"].append(self.row(("tt", 3.301), "odd.log"))  # an unexpected rail
+        pts, miss, fail, prob, units = ti.collect(rep, EXPECTED)
+        self.assertEqual(set(units), set(EXPECTED) - {rejected})
+        self.assertIs(units[dup], later)  # the later row: the one `pts` was read from
+        self.assertEqual(pts[dup]["vref_27"], 1.2)
+        self.assertIs(units[failed], fail_row)
+        self.assertIs(units[incomplete], inc_row)
+        self.assertEqual([k for k, _ in fail], [failed])
+        self.assertEqual([k for k, _ in miss], [incomplete, rejected])  # a rejected identity is an absent point
+        self.assertTrue(prob[0].startswith("rejected corner identity"), prob)  # TC's own diagnostics stay first
+        self.assertEqual(sorted(p.split()[0] for p in prob[1:]), ["duplicate", "unexpected"], prob)
+
 
 class Reconstruct(unittest.TestCase):
     def test_affine_in_r1(self):

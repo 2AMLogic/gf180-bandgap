@@ -137,30 +137,30 @@ def collect(report: dict, expected: list[tuple[str, float]], deck_sha256: str | 
     failed : points whose klt status is error (etc.) with the diagnostics the
              backend gave.
     problems: report-level issues (duplicate corners, unexpected corners).
-    units  : {expected key: report row} -- the row the assessment grades for
+    units  : {expected key: report row} -- `collect_units`' own selected rows
+             filtered to the expected keys: the row the assessment grades for
              every expected point that is in the report with a valid outer
              identity, failed or measurement-incomplete ones included (the
-             last row of a duplicated key, which is the one `collect_units`
-             selects). `write_corner_logs` exports these rows and no others,
-             so its files come from the very rows the verdict was assessed on.
+             last row of a duplicated key). `write_corner_logs` exports these
+             rows and no others, so its files come from the very rows the
+             verdict was assessed on.
     """
-    bad_ids, kept, units = [], [], {}
-    wanted = set(expected)
+    bad_ids, kept = [], []
     for c in report.get("corners", []):
         try:
-            key = unit_key(c["corner_id"])
+            unit_key(c["corner_id"])
         except Exception as e:
             bad_ids.append(f"rejected corner identity: {e}")
             continue
         kept.append(c)
-        if key in wanted:
-            units[key] = c
-    points, missing, failed, problems = fc.collect_units(
+    points, missing, failed, problems, rows = fc.collect_units(
         dict(report, corners=kept), expected, REQUIRED, unit_key,
     )
     problems = bad_ids + list(problems)
     if deck_sha256 is not None:
         problems = list(problems) + fc.report_identity_problems(report, deck_sha256)
+    wanted = set(expected)
+    units = {k: c for k, c in rows.items() if k in wanted}
     return points, missing, failed, problems, units
 
 
