@@ -9,8 +9,15 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ## Entries
 
+### 2026-12-27
+
+- **PR #678**: Bump Repo Skills 0.29.29 -> 0.31.2
+
 ### 2026-12-26
 
+- **PR #677**: chore(loom): resync installed Loom to v0.20.187
+- **PR #676**: refactor(sim): reuse the fleet collector's selected rows for log and waveform lookup
+- **Issue #675** (closed): Reuse the fleet collector's selected rows for log and waveform lookup
 - **PR #673**: chore(loom): resync installed Loom to v0.20.186
 
 ### 2026-12-25
@@ -290,20 +297,4 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 - **PR #410**: fix: make bandgap_top DRC-clean under klt 0.8.0
 - **Issue #408** (closed): bandgap_top.gds fails pinned klt 0.8.0 DRC (grid/contact width); T1 item 3 cannot be re-pinned
-
-### 2026-10-27
-
-- **PR #407**: refactor: emit tie-aware LVS reference from make_reference.py, drop tie_reference.py
-- **Issue #403** (closed): Collapse the two LVS reference netlists: fold tie_reference.py into make_reference.py
-- **PR #405**: docs: point klt install hints at the PyPI pin instead of the git URL
-- **Issue #400** (closed): Doctor: update before push
-- **PR #399**: chore(signoff): pin klayout-tools to PyPI 0.8.0 and regenerate record
-- **Issue #398** (closed): Bump klayout-tools pin 67e684ed9b2b → 0.8.0
-
-### 2026-10-25
-
-- **PR #390**: docs(layout): condense resolved friction list, mark klayout-tools#2169/#2179 closed
-- **PR #340**: fix(signoff): default re-grade uses the repo klt pin via uvx
-- **Issue #389** (closed): Condense resolved entries in layout/README.md 'Friction filed' and fix stale 'Still open' claims
-- **Issue #328** (closed): signoff: use the repository klt pin for default local re-grading
 

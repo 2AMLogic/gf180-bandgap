@@ -2,6 +2,22 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-27
+
+- **PR #407**: refactor: emit tie-aware LVS reference from make_reference.py, drop tie_reference.py
+- **Issue #403** (closed): Collapse the two LVS reference netlists: fold tie_reference.py into make_reference.py
+- **PR #405**: docs: point klt install hints at the PyPI pin instead of the git URL
+- **Issue #400** (closed): Doctor: update before push
+- **PR #399**: chore(signoff): pin klayout-tools to PyPI 0.8.0 and regenerate record
+- **Issue #398** (closed): Bump klayout-tools pin 67e684ed9b2b → 0.8.0
+
+### 2026-10-25
+
+- **PR #390**: docs(layout): condense resolved friction list, mark klayout-tools#2169/#2179 closed
+- **PR #340**: fix(signoff): default re-grade uses the repo klt pin via uvx
+- **Issue #389** (closed): Condense resolved entries in layout/README.md 'Friction filed' and fix stale 'Still open' claims
+- **Issue #328** (closed): signoff: use the repository klt pin for default local re-grading
+
 ### 2026-10-24
 
 - **PR #383**: chore: remove stale tracked .loom/manifest.json.tmp install leftover
