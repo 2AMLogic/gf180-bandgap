@@ -9,6 +9,16 @@ Chronological record of recently merged pull requests and closed issues, maintai
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #684**: chore(loom): resync installed Loom to v0.20.200
+- **Issue #214** (closed): Auditor Capability Request: Python interpreter unavailable for local validation
+
+### 2026-12-28
+
+- **PR #683**: chore(loom): resync installed Loom to v0.20.199
+- **PR #681**: chore(loom): resync installed Loom to v0.20.196
+
 ### 2026-12-27
 
 - **PR #678**: Bump Repo Skills 0.29.29 -> 0.31.2
@@ -292,9 +302,4 @@ Chronological record of recently merged pull requests and closed issues, maintai
 - **Issue #306** (closed): ci: run klayout/klt-gated layout tests in the signoff job and fail on skips
 - **PR #413**: fix: re-measure AREA.md headline vs regenerated GDS; test_layout.sh continues past failures
 - **Issue #326** (closed): layout/bandgap_top: routing-budget S1 area disagrees with committed GDS bbox (klayout-gated test fails on main)
-
-### 2026-10-28
-
-- **PR #410**: fix: make bandgap_top DRC-clean under klt 0.8.0
-- **Issue #408** (closed): bandgap_top.gds fails pinned klt 0.8.0 DRC (grid/contact width); T1 item 3 cannot be re-pinned
 
