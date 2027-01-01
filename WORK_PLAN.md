@@ -3,7 +3,7 @@
 This roadmap is generated from the current GitHub label state by the Loom Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-29T06:36:41Z (snapshot; compare against live labels)_
+_Generated: 2027-01-01T07:09:07Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -24,6 +24,7 @@ _None._
 - **#204**: DR-0007 phase B: regenerate layout and record pinned extracted verification *(held)*
 - **#211**: DR-0007: record final schematic fleet suite and mismatch signoff *(held)*
 - **#239**: DR-0007: execute final-DUT fleet suite and mismatch evidence run *(held)*
+- **#688**: Cut a tagged release with layout renders and signoff files (Bronze requirement) *(held)*
 
 ## Ready
 
@@ -81,7 +82,7 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 0 |
-| Important | 4 |
+| Important | 5 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 7 |
